@@ -87,6 +87,8 @@ export interface IngestMonitorPayload {
   missing_digest_count: number;
   /** The summary queue: catches a stall (spent key, bad model id) that the feed-only count above cannot. */
   summary_queue?: SummaryQueueMonitor;
+  /** Feed bills with a CRS summary still showing the title-fallback placeholder. */
+  placeholder_summary_count?: number;
   last_success: FeedPipelineRunRecord | null;
   last_failure: FeedPipelineFailureRecord | null;
   last_scheduled_success: FeedPipelineRunRecord | null;
