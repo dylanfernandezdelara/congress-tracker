@@ -10,7 +10,6 @@
 import { formatBillQueryParam } from "../../../../shared/bill-id";
 import type { BillResponse, FeedItem, FeedPassageVote, FeedUntalliedPassage } from "../../../../shared/feed-api-types";
 import type { Env } from "../config";
-import { EXECUTIVE_SIGNAL_LOOKBACK_DAYS } from "../constants";
 import { getLifecycle } from "../d1/lifecycle";
 import { billFactsFromActions } from "../digest/bill-facts";
 import { parseLifecycleActions } from "../lifecycle/parse-actions";
@@ -74,12 +73,11 @@ function feedRow(ref: BillRef) {
   };
 }
 
-/** Same meaning as in the feed: passage, executive post, or introduction; never a committee step. */
+/** Same meaning as in the feed: passage or introduction; never a committee step. */
 function latestActivityDate(item: FeedItem): string {
   const dates = [
     ...item.passage_votes.map((vote) => vote.date),
     ...(item.untallied_passages ?? []).map((passage) => passage.date),
-    ...(item.executive_signals ?? []).map((signal) => signal.posted_at),
     item.lifecycle?.introduced_date ?? "",
   ];
   return dates.reduce((latest, date) => (date > latest ? date : latest), "");
@@ -92,10 +90,7 @@ async function loadStored(
   now: Date
 ): Promise<{ item: FeedItem; known: boolean; current: boolean }> {
   const [[assembled], lifecycle] = await Promise.all([
-    buildFeedItemsForBills(env, [feedRow(ref)], {
-      now,
-      executiveSince: lookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS, now),
-    }),
+    buildFeedItemsForBills(env, [feedRow(ref)], { now }),
     getLifecycle(env.DB, ref.congress, ref.type, ref.number),
   ]);
   const item = { ...assembled!, latest_activity_date: latestActivityDate(assembled!) };

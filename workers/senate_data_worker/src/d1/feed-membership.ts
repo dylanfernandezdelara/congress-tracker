@@ -3,7 +3,6 @@ import {
   inclusiveLookbackStartIso,
 } from "../../../../shared/lookback";
 import {
-  EXECUTIVE_SIGNAL_LOOKBACK_DAYS,
   INTRO_FEED_MAX_NEW,
   INTRO_LOOKBACK_DAYS,
   VOTE_LOOKBACK_DAYS,
@@ -43,8 +42,8 @@ export function introOnlyMembershipSql(): string {
 }
 
 /**
- * Vote ∪ executive ∪ intro feed membership. Select and count share this CTE so
- * a fourth source cannot drift between the two queries. Tightness/Senate-waiting
+ * Vote ∪ intro feed membership. Select and count share this CTE so
+ * another source cannot drift between the two queries. Tightness/Senate-waiting
  * omit the intro arm so 7-day intros cannot evict older passage rows.
  */
 export function feedMembershipCteSql(includeIntros = true): string {
@@ -60,34 +59,26 @@ export function feedMembershipCteSql(includeIntros = true): string {
          SELECT bill_congress, UPPER(bill_type) AS bill_type, bill_number, MAX(vote_date) AS sort_date, 'vote' AS source
          FROM votes
          WHERE is_passage = 1 AND vote_date >= ?
-         GROUP BY bill_congress, UPPER(bill_type), bill_number
-         UNION ALL
-         SELECT b.bill_congress, UPPER(b.bill_type) AS bill_type, b.bill_number, MAX(p.posted_at) AS sort_date, 'executive' AS source
-         FROM executive_post_bills b
-         JOIN executive_posts p ON p.id = b.post_id
-         WHERE p.posted_at >= ?
-         GROUP BY b.bill_congress, UPPER(b.bill_type), bill_number${introArm}
+         GROUP BY bill_congress, UPPER(bill_type), bill_number${introArm}
        )`;
 }
 
 export function feedMembershipBinds(
   voteLookbackDate: string,
-  executiveSinceIso: string,
   introLookbackDate: string,
   includeIntros = true
 ): Array<string | number> {
-  if (!includeIntros) return [voteLookbackDate, executiveSinceIso];
-  return [voteLookbackDate, executiveSinceIso, introLookbackDate, INTRO_FEED_MAX_NEW];
+  if (!includeIntros) return [voteLookbackDate];
+  return [voteLookbackDate, introLookbackDate, INTRO_FEED_MAX_NEW];
 }
 
-/** Vote / executive / intro lookback trio for {@link feedMembershipBinds}. */
+/** Vote / intro lookback pair for {@link feedMembershipBinds}. */
 export function feedMembershipWindowBinds(
   asOf: Date = new Date(),
   includeIntros = true
 ): Array<string | number> {
   return feedMembershipBinds(
     daysAgoLookbackStartIso(VOTE_LOOKBACK_DAYS, asOf),
-    daysAgoLookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS, asOf),
     inclusiveLookbackStartIso(INTRO_LOOKBACK_DAYS, asOf),
     includeIntros
   );

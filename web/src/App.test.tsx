@@ -27,65 +27,6 @@ vi.mock('./api/client', () => ({
     offset: 0,
     has_more: false,
   }),
-  fetchSessionStats: vi.fn().mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    house: {
-      passage_vote_count: 0,
-      unique_bills_passed: 0,
-      avg_margin: 0,
-      closest_margin: 0,
-      date_range: { first: null, last: null },
-      coverage_days: 0,
-    },
-    senate: {
-      passage_vote_count: 0,
-      unique_bills_passed: 0,
-      avg_margin: 0,
-      closest_margin: 0,
-      date_range: { first: null, last: null },
-      coverage_days: 0,
-    },
-    composition: {
-      house: {
-        seats: [],
-        total: 0,
-        majority_party: null,
-        control_label: 'No data',
-        seats_up_for_election: 435,
-        election_year: 2026,
-      },
-      senate: {
-        seats: [],
-        total: 0,
-        majority_party: null,
-        control_label: 'No data',
-        seats_up_for_election: 33,
-        election_year: 2026,
-      },
-    },
-  }),
-  fetchRecentLaws: vi.fn().mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    laws: [],
-  }),
-  fetchRecentConfirmations: vi.fn().mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    confirmations: [],
-  }),
-  fetchTightnessStats: vi.fn().mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    house_passage: [],
-    senate: [],
-    senate_waiting: [],
-  }),
   fetchVoteDefectors: vi.fn().mockResolvedValue({
     chamber: 'House',
     congress: 119,
@@ -96,15 +37,9 @@ vi.mock('./api/client', () => ({
     member_votes_available: false,
     as_of: '2026-06-14T00:00:00.000Z',
   }),
-  fetchDefectors: vi.fn().mockResolvedValue({ defectors: [] }),
   fetchPolicyAreas: vi.fn().mockResolvedValue({ items: [] }),
   fetchMembersSearch: vi.fn().mockResolvedValue({ items: [], q: '', limit: 8 }),
   fetchSchedule: vi.fn().mockResolvedValue({ upcoming: [], past: [], has_more_past: false, checked_at: null }),
-  fetchPortfolioStats: vi.fn().mockResolvedValue({
-    gainers: [],
-    losers: [],
-    disclaimer: 'Estimates from public disclosures.',
-  }),
 }))
 
 describe('App routing', () => {
@@ -114,6 +49,6 @@ describe('App routing', () => {
 
     expect(screen.getByRole('heading', { name: 'Track Congress' })).toBeInTheDocument()
     expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'Vote tightness' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Committee schedule' })).toBeInTheDocument()
   })
 })

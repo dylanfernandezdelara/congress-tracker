@@ -336,12 +336,12 @@ describe('FeedRowDetail', () => {
     vi.stubGlobal('navigator', { clipboard: { writeText } })
 
     renderWithToaster(
-      <FeedRowDetail item={makeFeedItem()} shareUrl="https://www.congress.gov/bill/119th-congress/senate-bill/2" />,
+      <FeedRowDetail item={makeFeedItem()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Share' }))
 
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith('https://www.congress.gov/bill/119th-congress/senate-bill/2'),
+      expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\?bill=119-s-2$/)),
     )
     await waitFor(() =>
       expect(screen.getByRole('region', { name: 'Notifications' })).toHaveTextContent('Link copied'),

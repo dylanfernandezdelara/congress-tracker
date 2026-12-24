@@ -313,8 +313,8 @@ describe("selectFeedBills / countFeedBills filters", () => {
 
   it("omits filters when not provided", async () => {
     const { db, preparedSql, bindsBySql } = createMockDb([]);
-    await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 50, 0);
-    await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24");
+    await selectFeedBills(db, "2026-05-01", "2026-06-24", 50, 0);
+    await countFeedBills(db, "2026-05-01", "2026-06-24");
 
     const feedSql = preparedSql.filter((s) => s.includes("WITH combined AS"));
     expect(feedSql.length).toBeGreaterThanOrEqual(2);
@@ -330,7 +330,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     expect(countSql).toBeDefined();
     expect(bindsBySql.get(selectSql!)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
       50,
@@ -338,7 +337,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     ]);
     expect(bindsBySql.get(countSql!)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
     ]);
@@ -351,14 +349,13 @@ describe("selectFeedBills / countFeedBills filters", () => {
     await selectFeedBills(
       db,
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       50,
       0,
       {},
       false
     );
-    await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", {}, false);
+    await countFeedBills(db, "2026-05-01", "2026-06-24", {}, false);
 
     const selectSql = preparedSql.find((sql) => sql.includes("LIMIT ? OFFSET ?"))!;
     const countSql = preparedSql.find((sql) => sql.includes("SELECT COUNT(*) AS total"))!;
@@ -366,8 +363,8 @@ describe("selectFeedBills / countFeedBills filters", () => {
     expect(selectSql).not.toContain("'intro' AS source");
     expect(countSql).not.toContain("bill_lifecycle");
     expect(selectSql.startsWith(feedMembershipCteSql(false))).toBe(true);
-    expect(bindsBySql.get(selectSql)).toEqual(["2026-05-01", "2026-06-01T00:00:00.000Z", 50, 0]);
-    expect(bindsBySql.get(countSql)).toEqual(["2026-05-01", "2026-06-01T00:00:00.000Z"]);
+    expect(bindsBySql.get(selectSql)).toEqual(["2026-05-01", 50, 0]);
+    expect(bindsBySql.get(countSql)).toEqual(["2026-05-01"]);
   });
 
   it("adds vote-chamber EXISTS or intro-source origin types", async () => {
@@ -380,10 +377,10 @@ describe("selectFeedBills / countFeedBills filters", () => {
         latest_activity_date: "2026-06-10",
       },
     ]);
-    await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 10, 5, {
+    await selectFeedBills(db, "2026-05-01", "2026-06-24", 10, 5, {
       chamber: "House",
     });
-    await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", {
+    await countFeedBills(db, "2026-05-01", "2026-06-24", {
       chamber: "Senate",
     });
 
@@ -402,7 +399,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     expect(countSql).toContain("source = 'intro'");
     expect(bindsBySql.get(selectSql!)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
       "House",
@@ -411,7 +407,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     ]);
     expect(bindsBySql.get(countSql!)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
       "Senate",
@@ -432,7 +427,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     const rows = await selectFeedBills(
       db,
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       50,
       0
@@ -458,10 +452,10 @@ describe("selectFeedBills / countFeedBills filters", () => {
 
   it("adds sponsor-state EXISTS and binds state for select and count", async () => {
     const { db, preparedSql, bindsBySql } = createMockDb([]);
-    await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 10, 0, {
+    await selectFeedBills(db, "2026-05-01", "2026-06-24", 10, 0, {
       state: "NY",
     });
-    await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", { state: "NY" });
+    await countFeedBills(db, "2026-05-01", "2026-06-24", { state: "NY" });
 
     const selectSql = preparedSql.find(
       (sql) => sql.includes("WITH combined AS") && sql.includes("LIMIT ? OFFSET ?")
@@ -474,7 +468,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     expect(selectSql).toContain("s.state = ?");
     expect(bindsBySql.get(selectSql)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
       "NY",
@@ -483,7 +476,6 @@ describe("selectFeedBills / countFeedBills filters", () => {
     ]);
     expect(bindsBySql.get(countSql)).toEqual([
       "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
       "2026-06-24",
       12,
       "NY",

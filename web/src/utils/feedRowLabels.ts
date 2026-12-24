@@ -156,44 +156,14 @@ export function getPrimaryPassageVote(item: FeedItem): FeedPassageVote | null {
   )
 }
 
-export function getFeedRowDisplayDate(
-  item: FeedItem,
-): { iso: string; kind: 'vote' | 'signal' | 'intro' } {
-  const signal = item.executive_signals?.[0]
-  const signalDate = signal?.posted_at.slice(0, 10)
-  const vote = getPrimaryPassageVote(item)
-  const untallied = decidingUntalliedPassage(item)
-  const introducedDate = item.lifecycle?.introduced_date?.slice(0, 10) ?? null
-  // Chronology uses activity (votes + executive + intro). Fall back for older
-  // payloads that only sent latest_passage_date; never read null passage as a date.
-  const activityRaw = item.latest_activity_date ?? item.latest_passage_date
-  const activityDate =
-    activityRaw?.slice(0, 10) ?? signalDate ?? vote?.date ?? introducedDate ?? ''
-
-  if (!activityDate) {
-    return { iso: '', kind: vote ? 'vote' : signalDate ? 'signal' : introducedDate ? 'intro' : 'vote' }
-  }
-
-  if (signalDate && activityDate === signalDate) {
-    return { iso: signalDate, kind: 'signal' }
-  }
-
-  if (vote && activityDate === vote.date) {
-    return { iso: vote.date, kind: 'vote' }
-  }
-
-  if (untallied && activityDate === untallied.date) {
-    return { iso: untallied.date, kind: 'vote' }
-  }
-
-  if (introducedDate && activityDate === introducedDate) {
-    return { iso: introducedDate, kind: 'intro' }
-  }
-
-  return {
-    iso: activityDate,
-    kind: vote ? 'vote' : signalDate ? 'signal' : introducedDate ? 'intro' : 'vote',
-  }
+export function getFeedRowDisplayDate(item: FeedItem): { iso: string; kind: 'vote' | 'intro' } {
+  const voteDate = getPrimaryPassageVote(item)?.date
+  const introducedDate = item.lifecycle?.introduced_date?.slice(0, 10)
+  // Never a vote date from `latest_activity_date`: it also carries introductions.
+  const iso =
+    (item.latest_activity_date || item.latest_passage_date)?.slice(0, 10) ?? voteDate ?? introducedDate ?? ''
+  const voted = iso === voteDate || iso === decidingUntalliedPassage(item)?.date
+  return { iso, kind: !voted && iso !== '' && iso === introducedDate ? 'intro' : 'vote' }
 }
 
 export function isProceduralFeedItem(item: FeedItem): boolean {

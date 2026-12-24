@@ -117,7 +117,6 @@ describe("member profile bill SQL", () => {
       FIXTURE_SQL,
       bindSql(inFeedBillKeysSql(3), [
         "2026-07-25",
-        "2026-08-25",
         "2026-09-01",
         INTRO_FEED_MAX_NEW,
         119,

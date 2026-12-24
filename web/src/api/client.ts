@@ -2,18 +2,12 @@ import type { IngestMonitorPayload } from '@congress-tracker/shared/ingest-api-t
 import { fetchJson } from './fetchJson'
 import type {
   BillResponse,
-  DefectorsResponse,
   FeedPageResponse,
   MemberProfileResponse,
   MembersSearchResponse,
   PolicyAreasResponse,
-  PortfoliosResponse,
-  TightnessStatsResponse,
-  RecentConfirmationsResponse,
-  RecentLawsResponse,
   ScheduleResponse,
   SearchResponse,
-  SessionStatsResponse,
   VoteDefectorsResponse,
 } from './types'
 
@@ -82,34 +76,6 @@ export async function fetchMembersSearch(options: {
 
 export async function fetchPolicyAreas(): Promise<PolicyAreasResponse> {
   return fetchJson<PolicyAreasResponse>('/stats/policy-areas.json')
-}
-
-export async function fetchSessionStats(): Promise<SessionStatsResponse> {
-  return fetchJson<SessionStatsResponse>('/stats/session.json')
-}
-
-export async function fetchRecentLaws(limit = 5): Promise<RecentLawsResponse> {
-  const params = new URLSearchParams({ limit: String(limit) })
-  return fetchJson<RecentLawsResponse>(`/stats/recent-laws.json?${params}`)
-}
-
-export async function fetchRecentConfirmations(
-  limit = 5,
-): Promise<RecentConfirmationsResponse> {
-  const params = new URLSearchParams({ limit: String(limit) })
-  return fetchJson<RecentConfirmationsResponse>(`/stats/recent-confirmations.json?${params}`)
-}
-
-export async function fetchTightnessStats(): Promise<TightnessStatsResponse> {
-  return fetchJson<TightnessStatsResponse>('/stats/tightness.json')
-}
-
-export async function fetchDefectors(chamber: 'House' | 'Senate'): Promise<DefectorsResponse> {
-  return fetchJson<DefectorsResponse>(`/stats/defectors.json?chamber=${chamber}&limit=5`)
-}
-
-export async function fetchPortfolioStats(chamber: 'House' | 'Senate'): Promise<PortfoliosResponse> {
-  return fetchJson<PortfoliosResponse>(`/stats/portfolios.json?chamber=${chamber}&limit=5`)
 }
 
 export async function fetchVoteDefectors(params: {

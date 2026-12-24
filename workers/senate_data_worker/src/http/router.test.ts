@@ -123,8 +123,6 @@ function feedItem(
     latest_passage_date: "2026-06-11",
     latest_activity_date: "2026-06-11",
     lifecycle: null,
-    executive_signals: [],
-    related_executive_bills: [],
   };
 }
 

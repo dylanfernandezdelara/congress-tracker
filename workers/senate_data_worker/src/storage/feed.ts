@@ -1,4 +1,4 @@
-import { EXECUTIVE_SIGNAL_LOOKBACK_DAYS, FEED_MAX_BILLS, VOTE_LOOKBACK_DAYS } from "../constants";
+import { FEED_MAX_BILLS, VOTE_LOOKBACK_DAYS } from "../constants";
 import { voteCohesion } from "../../../../shared/vote-cohesion";
 import { loadPassagePartySplits, rollIdentityKey } from "./passage-party-splits";
 import {
@@ -6,13 +6,6 @@ import {
   type PrimarySponsorRow,
 } from "../d1/sponsors";
 import type { Env } from "../config";
-import {
-  executiveBillMapKey,
-  getExecutivePostBillsForBills,
-  getExecutivePostBillsForPosts,
-  toExecutiveSignal,
-  type ExecutivePostForBill,
-} from "../d1/executive";
 import {
   billTextChangesMapKey,
   getBillTextChangesForBills,
@@ -43,8 +36,6 @@ import { lifecycleRowToApi } from "../lifecycle/to-api";
 import { inclusiveLookbackStartIso } from "../../../../shared/lookback";
 import { INTRO_LOOKBACK_DAYS } from "../constants";
 import { lookbackStartIso } from "../sources/congress-client";
-import type { RelatedExecutiveBill } from "../../../../shared/executive-api-types";
-import type { ExecutiveBillRole } from "../../../../shared/executive-api-types";
 import type { Chamber, FeedItem, FeedPageResponse } from "../types";
 
 export interface FeedPageOptions {
@@ -67,7 +58,7 @@ export interface FeedPageOptions {
   /** Injectable clock for ten-day derivation tests. */
   now?: Date | string;
   /**
-   * When false, omit the intro UNION arm (vote + executive only). Tightness
+   * When false, omit the intro UNION arm (votes only). Tightness
    * and Senate-waiting reuse the 50-row feed and must not lose passage rows
    * to 7-day introductions.
    */
@@ -76,18 +67,14 @@ export interface FeedPageOptions {
   skipCohesion?: boolean;
 }
 
-type ExecutivePostLinks = Awaited<ReturnType<typeof getExecutivePostBillsForPosts>>;
-
 interface FeedItemAssemblyContext {
   lifecycles: Map<string, LifecycleRow>;
   digests: Map<string, DigestRow>;
   votesByBill: Map<string, VoteRow[]>;
-  executiveByBill: Map<string, ExecutivePostForBill[]>;
   textChangesByBill: Awaited<ReturnType<typeof getBillTextChangesForBills>>;
   companionVotesByBill: Map<string, VoteRow[]>;
   processByBill: Map<string, BillProcessSummary>;
   sponsorsByBill: Map<string, PrimarySponsorRow>;
-  linksByPost: ExecutivePostLinks;
 }
 
 function latestPassageDateFromVotes(votes: VoteRow[]): string | null {
@@ -100,14 +87,12 @@ function latestPassageDateFromVotes(votes: VoteRow[]): string | null {
 
 async function loadFeedItemAssemblyContext(
   env: Env,
-  billKeys: Array<{ congress: number; billType: string; billNumber: number }>,
-  executiveSince: string
+  billKeys: Array<{ congress: number; billType: string; billNumber: number }>
 ): Promise<FeedItemAssemblyContext> {
   const [
     lifecycles,
     digests,
     votesByBill,
-    executiveByBill,
     textChangesByBill,
     companionVotesByBill,
     processByBill,
@@ -123,62 +108,20 @@ async function loadFeedItemAssemblyContext(
       }))
     ),
     getPassageVotesForBills(env.DB, billKeys),
-    getExecutivePostBillsForBills(env.DB, billKeys, executiveSince),
     getBillTextChangesForBills(env.DB, billKeys),
     getCompanionVotesForBills(env.DB, billKeys),
     getProcessSummariesForBills(env.DB, billKeys),
     getPrimarySponsorsForBills(env.DB, billKeys),
   ]);
 
-  const postIds = new Set<string>();
-  for (const posts of executiveByBill.values()) {
-    for (const post of posts) {
-      if (post.summary) postIds.add(post.id);
-    }
-  }
-  const linksByPost = await getExecutivePostBillsForPosts(env.DB, [...postIds]);
-
-  const relatedBillKeys: Array<{ congress: number; billType: string; number: number }> = [];
-  const relatedKeySet = new Set<string>();
-  for (const [billKey, posts] of executiveByBill) {
-    for (const post of posts) {
-      if (!post.summary) continue;
-      for (const link of linksByPost.get(post.id) ?? []) {
-        const relatedKey = executiveBillMapKey(
-          link.bill_congress,
-          link.bill_type,
-          link.bill_number
-        );
-        if (relatedKey === billKey || relatedKeySet.has(relatedKey)) continue;
-        relatedKeySet.add(relatedKey);
-        relatedBillKeys.push({
-          congress: link.bill_congress,
-          billType: link.bill_type,
-          number: link.bill_number,
-        });
-      }
-    }
-  }
-
-  const missingRelated = relatedBillKeys.filter(
-    (bill) => !digests.has(digestMapKey(bill.congress, bill.billType, bill.number))
-  );
-  const relatedDigests =
-    missingRelated.length > 0 ? await getDigestsForBills(env.DB, missingRelated) : new Map();
-  for (const [key, row] of relatedDigests) {
-    digests.set(key, row);
-  }
-
   return {
     lifecycles,
     digests,
     votesByBill,
-    executiveByBill,
     textChangesByBill,
     companionVotesByBill,
     processByBill,
     sponsorsByBill,
-    linksByPost,
   };
 }
 
@@ -190,47 +133,6 @@ function assembleFeedItem(
   const key = billLookupKey(row.bill_congress, row.bill_type, row.bill_number);
   const digestRow = ctx.digests.get(key) ?? null;
   const votes = ctx.votesByBill.get(key) ?? [];
-  const executivePosts = ctx.executiveByBill.get(key) ?? [];
-  const executive_signals = executivePosts
-    .filter((post) => post.summary)
-    .map((post) => ({
-      ...toExecutiveSignal(post),
-      role: post.role as ExecutiveBillRole,
-      rationale: post.rationale ?? undefined,
-    }));
-
-  const related_executive_bills: RelatedExecutiveBill[] = [];
-  const relatedKeys = new Set<string>();
-  for (const signal of executive_signals) {
-    const links = ctx.linksByPost.get(signal.post_id) ?? [];
-    for (const link of links) {
-      if (
-        link.bill_congress === row.bill_congress &&
-        link.bill_type.toUpperCase() === row.bill_type.toUpperCase() &&
-        link.bill_number === row.bill_number
-      ) {
-        continue;
-      }
-      const relatedKey = `${link.bill_congress}:${link.bill_type.toUpperCase()}:${link.bill_number}`;
-      if (relatedKeys.has(relatedKey)) continue;
-      relatedKeys.add(relatedKey);
-      const otherDigest =
-        ctx.digests.get(
-          digestMapKey(link.bill_congress, link.bill_type, link.bill_number)
-        ) ?? null;
-      const otherParsed = parseStoredDigest(otherDigest?.digest_json ?? null);
-      related_executive_bills.push({
-        congress: link.bill_congress,
-        type: link.bill_type,
-        number: link.bill_number,
-        title: otherDigest?.title ?? null,
-        headline: otherParsed?.headline ?? null,
-        role: link.role as RelatedExecutiveBill["role"],
-        reason: link.rationale ?? "mentioned_in_same_post",
-      });
-    }
-  }
-
   const lifecycleRow = ctx.lifecycles.get(
     lifecycleMapKey(row.bill_congress, row.bill_type, row.bill_number)
   );
@@ -290,15 +192,12 @@ function assembleFeedItem(
       nays: v.nays,
       date: v.vote_date,
     })),
-    // Prefer SQL vote-only max; fall back to loaded votes (e.g. outside lookback
-    // but attached because an executive signal kept the bill feed-visible).
+    // Prefer SQL vote-only max; fall back to loaded votes (e.g. outside lookback).
     // Treat empty string like null — D1/SQLite MAX of all-NULL CASE arms is NULL.
     latest_passage_date: row.latest_passage_date || latestPassageDateFromVotes(votes),
     latest_activity_date: row.latest_activity_date,
     lifecycle: lifecycleRow ? lifecycleRowToApi(lifecycleRow, now) : null,
     ...(process ? { process } : {}),
-    executive_signals,
-    related_executive_bills,
     ...(text_changes ? { text_changes } : {}),
     ...(companion_votes.length > 0 ? { companion_votes } : {}),
   };
@@ -311,7 +210,7 @@ function assembleFeedItem(
 export async function buildFeedItemsForBills(
   env: Env,
   rows: FeedBillRow[],
-  options: { now: Date | string; executiveSince: string; skipCohesion?: boolean }
+  options: { now: Date | string; skipCohesion?: boolean }
 ): Promise<FeedItem[]> {
   if (rows.length === 0) return [];
 
@@ -320,7 +219,7 @@ export async function buildFeedItemsForBills(
     billType: row.bill_type,
     billNumber: row.bill_number,
   }));
-  const ctx = await loadFeedItemAssemblyContext(env, billKeys, options.executiveSince);
+  const ctx = await loadFeedItemAssemblyContext(env, billKeys);
   const items = rows.map((row) => assembleFeedItem(row, ctx, options.now));
   if (!options.skipCohesion) await annotatePassageCohesion(env.DB, items);
   return items;
@@ -356,7 +255,6 @@ export async function buildFeedPage(
 ): Promise<FeedPageResponse> {
   await ensureSchema(env.DB);
   const lookback = lookbackStartIso(VOTE_LOOKBACK_DAYS);
-  const executiveSince = lookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS);
   const includeIntros = options.includeIntros !== false;
   const introLookback = inclusiveLookbackStartIso(
     INTRO_LOOKBACK_DAYS,
@@ -375,11 +273,10 @@ export async function buildFeedPage(
   };
   const now = options.now ?? new Date();
   const [total, bills] = await Promise.all([
-    countFeedBills(env.DB, lookback, executiveSince, introLookback, filters, includeIntros),
+    countFeedBills(env.DB, lookback, introLookback, filters, includeIntros),
     selectFeedBills(
       env.DB,
       lookback,
-      executiveSince,
       introLookback,
       cappedLimit,
       offset,
@@ -391,7 +288,6 @@ export async function buildFeedPage(
 
   const items = await buildFeedItemsForBills(env, bills, {
     now,
-    executiveSince,
     skipCohesion: options.skipCohesion,
   });
 

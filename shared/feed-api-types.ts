@@ -3,7 +3,6 @@
 import type { BillProcessSummary } from './bill-process-api-types'
 import type { BillTextChanges } from './bill-text-api-types'
 import type { BillDigestContent } from './digest-api-types'
-import type { ExecutiveSignal, RelatedExecutiveBill } from './executive-api-types'
 import type { BillLifecycle } from './lifecycle-api-types'
 import type { RollPartySplit, VoteCohesion } from './stats-api-types'
 
@@ -83,13 +82,11 @@ export interface FeedItem {
   companion_votes?: FeedCompanionVote[]
   /**
    * Latest passage-vote date for the bill (vote dates only).
-   * Null when the bill is feed-visible via executive signals but has no
-   * passage votes loaded.
+   * Null when the bill has no passage votes loaded.
    */
   latest_passage_date: string | null
   /**
-   * Latest feed-sort activity date — max of passage votes, executive
-   * signal timestamps, and introduction dates. Used for chronology / row
+   * Latest feed-sort activity date — max of passage votes and introduction dates. Used for chronology / row
    * ordering, not as a vote date.
    */
   latest_activity_date: string
@@ -99,8 +96,6 @@ export interface FeedItem {
    * Omitted when no committee events are stored for the bill.
    */
   process?: BillProcessSummary | null
-  executive_signals?: ExecutiveSignal[]
-  related_executive_bills?: RelatedExecutiveBill[]
   /**
    * Set only when the newest bill text adds sections the plain-English summary
    * does not describe, so readers are told when `digest` is incomplete.

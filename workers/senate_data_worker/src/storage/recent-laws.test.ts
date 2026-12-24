@@ -85,8 +85,6 @@ describe("buildRecentLaws", () => {
         latest_passage_date: null,
         latest_activity_date: "",
         lifecycle: null,
-        executive_signals: [],
-        related_executive_bills: [],
       }))
     );
   });
@@ -168,7 +166,6 @@ describe("buildRecentLaws", () => {
       ],
       expect.objectContaining({
         now: "2026-07-28T12:00:00.000Z",
-        executiveSince: expect.any(String),
       })
     );
   });
@@ -194,8 +191,6 @@ describe("buildRecentLaws", () => {
         latest_passage_date: null,
         latest_activity_date: "2026-07-11",
         lifecycle: null,
-        executive_signals: [],
-        related_executive_bills: [],
       },
     ]);
 

@@ -274,17 +274,16 @@ describe("pipeline-state", () => {
             expect(sql).toContain("$.what_it_does");
             expect(sql).toContain("WITH combined AS");
             expect(sql).toContain("FROM votes");
-            expect(sql).toContain("FROM executive_post_bills");
+            expect(sql).not.toContain("executive_post");
             expect(sql).toContain("FROM bill_lifecycle");
             expect(sql).toContain("LEFT JOIN bill_digests");
             expect(sql).toContain("ORDER BY latest_activity_date DESC");
             expect(sql).toContain("LIMIT ?");
-            expect(state.args).toHaveLength(5);
+            expect(state.args).toHaveLength(4);
             expect(String(state.args[0])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
             expect(String(state.args[1])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-            expect(String(state.args[2])).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-            expect(state.args[3]).toBe(12);
-            expect(state.args[4]).toBe(50);
+            expect(state.args[2]).toBe(12);
+            expect(state.args[3]).toBe(50);
             return { missing_count: 14 };
           }),
           run: vi.fn(async () => ({ success: true, meta: { duration: 0 } })),

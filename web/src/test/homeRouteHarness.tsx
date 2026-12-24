@@ -6,7 +6,6 @@ import { AppLayout } from '../layouts/AppLayout'
 import Home from '../routes/Home'
 /* Home mounts MemberProfileProvider so isolated rail/feed tests share one sheet. */
 import { makeFeedItem } from './feedItemFixtures'
-import { makeTightnessStats } from './tightnessFixtures'
 
 function SearchParamsProbe() {
   const [params] = useSearchParams()
@@ -17,25 +16,16 @@ export type HomeApiMocks = {
   /** Absent in suites that never open a `?bill=` link outside the feed. */
   fetchBill?: Mock
   fetchFeed: Mock
-  fetchRecentLaws: Mock
-  fetchRecentConfirmations: Mock
-  fetchDefectors: Mock
   fetchMemberProfile: Mock
   fetchMembersSearch: Mock
   fetchPolicyAreas: Mock
-  fetchSessionStats: Mock
-  fetchTightnessStats: Mock
   fetchVoteDefectors: Mock
-  fetchPortfolioStats: Mock
   fetchSchedule: Mock
 }
 
-export function mockViewport(isDesktop: boolean) {
+function mockMatchMedia() {
   window.matchMedia = ((query: string) => ({
-    matches:
-      (isDesktop &&
-        (query.includes('min-width: 1024px') || query.includes('min-width: 640px'))) ||
-      (!isDesktop && query.includes('prefers-reduced-motion')),
+    matches: false,
     media: query,
     onchange: null,
     addListener: () => {},
@@ -84,12 +74,7 @@ export function pageResponse(
   }
 }
 
-export function stubHomeRouteDefaults(
-  api: HomeApiMocks,
-  sessionLast: { house?: string; senate?: string } = {},
-) {
-  const houseLast = sessionLast.house ?? '2026-06-05'
-  const senateLast = sessionLast.senate ?? '2026-06-05'
+export function stubHomeRouteDefaults(api: HomeApiMocks) {
   api.fetchPolicyAreas.mockResolvedValue({
     items: ['Energy', 'Public Lands and Natural Resources'],
   })
@@ -101,117 +86,6 @@ export function stubHomeRouteDefaults(
       }),
     ]),
   )
-  api.fetchRecentLaws.mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    laws: [
-      {
-        congress: 119,
-        bill_type: 'S',
-        bill_number: 2,
-        title: 'Sample Act',
-        policy_area: 'Energy',
-        headline: 'Sample law headline',
-        became_law_date: '2026-06-10',
-        law_kind: 'signed',
-        public_law: '119-5',
-        signed_date: '2026-06-10',
-        presented_date: '2026-06-05',
-        latest_action_date: '2026-06-10',
-        latest_action_text: 'Became Public Law No: 119-5.',
-        latest_passage_vote_date: '2026-06-05',
-        item: null,
-      },
-    ],
-  })
-  api.fetchRecentConfirmations.mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    confirmations: [
-      {
-        chamber: 'Senate',
-        congress: 119,
-        session: 2,
-        roll_number: 165,
-        citation: 'PN100',
-        nomination_number: 100,
-        part_number: 0,
-        nominee_names: [{ display_name: 'Jane Doe', state: 'CA' }],
-        position_title: 'Secretary of Energy',
-        organization: 'Department of Energy',
-        description: 'Jane Doe, of California, to be Secretary of Energy.',
-        question: 'On the Nomination',
-        result: 'Confirmed',
-        yeas: 58,
-        nays: 40,
-        vote_date: '2026-06-12',
-        headline: 'Jane Doe confirmed as Energy Secretary',
-        what_was_confirmed: 'The Senate confirmed Jane Doe as Secretary of Energy.',
-        background:
-          'Jane Doe of CA was confirmed as Secretary of Energy at the Department of Energy.',
-        key_points: [],
-        congress_gov_url: 'https://www.congress.gov/nomination/119th-congress/100',
-        wikipedia_url: null,
-        wikipedia_extract: null,
-        party_splits: [
-          { party: 'R', yeas: 53, nays: 0, party_line: 'yea' },
-          { party: 'D', yeas: 5, nays: 40, party_line: 'nay' },
-        ],
-      },
-    ],
-  })
-  api.fetchSessionStats.mockResolvedValue({
-    congress: 119,
-    session: 2,
-    as_of: '2026-06-14T00:00:00.000Z',
-    composition: {
-      house: {
-        total: 435,
-        majority_party: 'R',
-        control_label: 'Republican control',
-        is_sample: false,
-        seats_up_for_election: 435,
-        election_year: 2026,
-        seats: [
-          { party: 'R', seats: 218 },
-          { party: 'D', seats: 212 },
-          { party: 'I', seats: 1 },
-        ],
-      },
-      senate: {
-        total: 100,
-        majority_party: 'R',
-        control_label: 'Republican control',
-        is_sample: false,
-        seats_up_for_election: 33,
-        election_year: 2026,
-        seats: [
-          { party: 'R', seats: 53 },
-          { party: 'D', seats: 45 },
-          { party: 'I', seats: 2 },
-        ],
-      },
-    },
-    house: {
-      passage_vote_count: 10,
-      unique_bills_passed: 8,
-      avg_margin: 12,
-      closest_margin: 2,
-      date_range: { first: '2026-01-01', last: houseLast },
-      coverage_days: 120,
-    },
-    senate: {
-      passage_vote_count: 5,
-      unique_bills_passed: 4,
-      avg_margin: 10,
-      closest_margin: 1,
-      date_range: { first: '2026-01-01', last: senateLast },
-      coverage_days: 120,
-    },
-  })
-  api.fetchTightnessStats?.mockResolvedValue(makeTightnessStats())
   api.fetchVoteDefectors?.mockResolvedValue({
     chamber: 'House',
     congress: 119,
@@ -236,27 +110,6 @@ export function stubHomeRouteDefaults(
     as_of: '2026-07-23T00:00:00.000Z',
   })
   api.fetchSchedule.mockResolvedValue({ upcoming: [], past: [], has_more_past: false, checked_at: '2026-07-20T12:00:00.000Z' })
-  api.fetchPortfolioStats.mockResolvedValue({
-    gainers: [],
-    losers: [],
-    disclaimer: 'Estimates from public disclosures.',
-  })
-  api.fetchDefectors.mockImplementation(async (chamber: 'House' | 'Senate') => ({
-    defectors:
-      chamber === 'House'
-        ? [
-            {
-              bioguide_id: 'F000466',
-              name: 'Brian Fitzpatrick',
-              party: 'R',
-              state: 'PA',
-              cross_vote_count: 5,
-              deciding_score: 2,
-              congress_gov_url: 'https://www.congress.gov/member/brian-fitzpatrick/F000466',
-            },
-          ]
-        : [],
-  }))
   api.fetchMemberProfile.mockResolvedValue({
     bioguide_id: 'F000466',
     name: 'Brian Fitzpatrick',
@@ -279,5 +132,5 @@ export function stubHomeRouteDefaults(
     member_votes_available: true,
     as_of: '2026-07-20T00:00:00.000Z',
   })
-  mockViewport(true)
+  mockMatchMedia()
 }

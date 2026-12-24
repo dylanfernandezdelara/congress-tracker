@@ -170,9 +170,9 @@ export interface FeedBillRow {
   bill_congress: number;
   bill_type: string;
   bill_number: number;
-  /** MAX of passage-vote dates only; null when the bill is executive- or intro-only. */
+  /** MAX of passage-vote dates only; null when the bill is intro-only. */
   latest_passage_date: string | null;
-  /** MAX of passage + executive + introduction sort dates (feed ordering). */
+  /** MAX of passage + introduction sort dates (feed ordering). */
   latest_activity_date: string;
 }
 
@@ -200,7 +200,6 @@ export async function selectRecentVotedBills(
 export async function selectFeedBills(
   db: D1Database,
   voteLookbackDate: string,
-  executiveSinceIso: string,
   introLookbackDate: string,
   limit: number,
   offset = 0,
@@ -210,7 +209,7 @@ export async function selectFeedBills(
   await ensureSchema(db);
   const filter = buildFeedFilterClause(filters);
   const binds: Array<string | number> = [
-    ...feedMembershipBinds(voteLookbackDate, executiveSinceIso, introLookbackDate, includeIntros),
+    ...feedMembershipBinds(voteLookbackDate, introLookbackDate, includeIntros),
     ...filter.binds,
     limit,
     offset,
@@ -236,7 +235,6 @@ export async function selectFeedBills(
 export async function countFeedBills(
   db: D1Database,
   voteLookbackDate: string,
-  executiveSinceIso: string,
   introLookbackDate: string,
   filters: FeedFilterOptions = {},
   includeIntros = true
@@ -244,7 +242,7 @@ export async function countFeedBills(
   await ensureSchema(db);
   const filter = buildFeedFilterClause(filters);
   const binds: Array<string | number> = [
-    ...feedMembershipBinds(voteLookbackDate, executiveSinceIso, introLookbackDate, includeIntros),
+    ...feedMembershipBinds(voteLookbackDate, introLookbackDate, includeIntros),
     ...filter.binds,
   ];
 

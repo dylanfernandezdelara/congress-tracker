@@ -9,16 +9,10 @@ import { renderHome, stubHomeRouteDefaults } from '../test/homeRouteHarness'
 const homeApi = vi.hoisted(() => ({
   fetchBill: vi.fn(),
   fetchFeed: vi.fn(),
-  fetchRecentLaws: vi.fn(),
-  fetchRecentConfirmations: vi.fn(),
-  fetchDefectors: vi.fn(),
   fetchMemberProfile: vi.fn(),
   fetchMembersSearch: vi.fn(),
   fetchPolicyAreas: vi.fn(),
-  fetchSessionStats: vi.fn(),
-  fetchTightnessStats: vi.fn(),
   fetchVoteDefectors: vi.fn(),
-  fetchPortfolioStats: vi.fn(),
   fetchSchedule: vi.fn(),
   searchBills: vi.fn(),
 }))

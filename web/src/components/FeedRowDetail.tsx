@@ -16,14 +16,11 @@ import { BillSummary } from './BillSummary'
 import { BillTextChangesSection } from './BillTextChangesSection'
 import { ShareIcon } from './ShareIcon'
 import { FollowButton } from './FollowButton'
-import { FeedRowExecutiveQuote } from './FeedRowExecutiveQuote'
 import { MemberProfileTrigger } from './MemberProfileTrigger'
 import { PassageVoteDetails } from './PassageVoteDetails'
 
 type FeedRowDetailProps = {
   item: FeedItem
-  /** Override for the share URL; defaults to the timeline deep link. */
-  shareUrl?: string
 }
 
 function SponsorLine({ sponsor }: { sponsor: FeedPrimarySponsor }) {
@@ -85,34 +82,7 @@ function FollowBill({ item }: { item: FeedItem }) {
   )
 }
 
-function ExecutiveContextSection({ item }: { item: FeedItem }) {
-  const signals = item.executive_signals ?? []
-  const related = item.related_executive_bills ?? []
-  if (signals.length === 0) return null
-
-  return (
-    <section className="feed-row-detail-section feed-row-detail-section--executive">
-      <h3 className="feed-row-detail-heading">Executive context</h3>
-      <ul className="feed-row-executive-list">
-        {signals.map((signal, index) => (
-          <li key={signal.post_id} className="feed-row-executive-item">
-            <FeedRowExecutiveQuote
-              signal={signal}
-              bill={item.bill}
-              billHeadline={item.digest?.headline ?? null}
-              relatedBills={index === 0 ? related : []}
-            />
-          </li>
-        ))}
-      </ul>
-      <p className="feed-row-executive-disclaimer text-ui font-normal text-faint">
-        Informal presidential statement — not recorded on Congress.gov.
-      </p>
-    </section>
-  )
-}
-
-export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
+export function FeedRowDetail({ item }: FeedRowDetailProps) {
   const sourceUrl = congressGovBillUrl(item.bill.congress, item.bill.type, item.bill.number)
   const isProcedural = isProceduralFeedItem(item)
   const { stages, terminalStatus } = getBillLifecycleStages(item)
@@ -156,7 +126,7 @@ export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
           type="button"
           className="feed-row-share"
           onClick={() => {
-            void shareBill(item, shareUrl)
+            void shareBill(item)
           }}
           aria-label="Share"
           title="Share"
@@ -189,8 +159,6 @@ export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
           </span>
         </div>
       ) : null}
-
-      <ExecutiveContextSection item={item} />
 
       {hasVotes ? null : voteHistory}
 

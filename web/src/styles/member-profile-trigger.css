@@ -46,19 +46,6 @@
     outline-offset: 2px;
   }
 
-  .member-profile-trigger-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 0.05rem;
-    min-width: 0;
-  }
-
-  .member-profile-trigger-name {
-    font-size: var(--type-ui-size);
-    font-weight: 500;
-    line-height: 1.2;
-  }
-
   .member-profile-trigger-static--row {
     display: flex;
     align-items: center;
