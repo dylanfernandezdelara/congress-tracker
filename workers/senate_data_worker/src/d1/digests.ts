@@ -45,7 +45,7 @@ export interface DigestInputsRecord {
   votes: Array<{ chamber: string; vote_date: string | null; result: string; yeas: number | null; nays: number | null; how?: string }>;
   committees: string[];
   policy_area: string | null;
-  text_version: { type: string; date: string } | null;
+  text_version: { type: string; date: string | null } | null;
   crs_version: string | null;
   basis: "text" | "crs" | "title_only";
 }
