@@ -24,6 +24,7 @@ vi.mock("./budget", () => ({
   recordSpend: (...args: unknown[]) => mockRecordSpend(...args),
 }));
 
+import { AccountError } from "./openrouter-client";
 import { PROMPT_VERSION } from "./prompt";
 import { combineWithFallback, writeSummary } from "./write";
 
@@ -156,6 +157,13 @@ describe("writeSummary", () => {
     const stored = mockUpsert.mock.calls[0]![1].digest;
     expect(stored.generator.long).toBe(true);
     expect(stored.inside[0].share).toBe(50);
+  });
+
+  it("reports an account error in a long bill's parts as the account's, not as missing notes", async () => {
+    const parts = Array.from({ length: 2 }, (_, i) => ({ label: `Title ${i + 1} — P`, text: `SEC. ${i + 1}. P\nx`, tokens: 20_000 }));
+    mockChat.mockRejectedValue(new AccountError("OpenRouter account: Insufficient credits"));
+    const outcome = await writeSummary(env, prepared({ parts, totalTokens: 40_000 }), "rewrite");
+    expect(outcome).toMatchObject({ status: "failed", account: true, reason: "OpenRouter account: Insufficient credits" });
   });
 
   it("will not combine a long bill missing notes for too many of its parts", async () => {

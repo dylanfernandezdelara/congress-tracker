@@ -67,8 +67,11 @@ function usageOf(body: ChatBody): CallUsage {
 
 export class PermanentError extends Error {}
 
-/** The OpenRouter account itself is refusing (no credits, bad key): nothing to do with the bill being written. */
+/** The account or the model setting is refused (no credits, bad key, unknown model id): nothing to do with the bill. */
 export class AccountError extends PermanentError {}
+
+/** A 400/404 about the model id, which would fail every bill the same way. */
+const BAD_MODEL = /not a valid model|no endpoints found/i;
 
 /**
  * How a caller keeps the day's spend honest for one paid call. `record` adds to (or, negative, corrects) the
@@ -115,7 +118,7 @@ export async function chatCompletion(env: Env, model: DigestModel, messages: Dig
         if (res.status === 429 || res.status >= 500) throw new Error(text);
         // A refusal from the gateway itself (missing or rotated CF_AIG_TOKEN) names the gateway, not OpenRouter.
         const who = isGateway(base) && body.error === undefined ? "AI Gateway" : "OpenRouter account";
-        throw [401, 402, 403].includes(res.status) ? new AccountError(`${who}: ${text}`) : new PermanentError(text);
+        throw [401, 402, 403].includes(res.status) || BAD_MODEL.test(text) ? new AccountError(`${who}: ${text}`) : new PermanentError(text);
       }
       result = {
         chat: {

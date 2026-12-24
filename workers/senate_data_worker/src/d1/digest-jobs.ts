@@ -160,7 +160,7 @@ export async function markJobsBatched(
     jobs.map(({ ref, fingerprint }) =>
       db
         .prepare(
-          `UPDATE digest_jobs SET state = 'batched', batch_id = ?4, updated_at = ?6, read_failures = 0,
+          `UPDATE digest_jobs SET state = 'batched', batch_id = ?4, updated_at = ?6, read_failures = 0, last_error = NULL,
              attempts = CASE WHEN fingerprint = ?5 THEN attempts + 1 ELSE 1 END, fingerprint = ?5
            WHERE congress = ?1 AND bill_type = ?2 AND number = ?3`
         )

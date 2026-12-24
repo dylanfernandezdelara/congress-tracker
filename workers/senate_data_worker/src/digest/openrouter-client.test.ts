@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../config";
-import { chatCompletion, getBatch, requestBody, submitBatch } from "./openrouter-client";
+import { AccountError, chatCompletion, getBatch, requestBody, submitBatch } from "./openrouter-client";
 
 const env = { OPENROUTER_API_KEY: "k" } as Env;
 const model = { id: "openai/gpt-6-luna", maxTokens: 100 };
@@ -15,6 +15,13 @@ describe("openrouter client", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(chatCompletion(env, model, messages)).rejects.toThrow("OpenRouter account: Insufficient credits");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a rejected model id as an account problem, not the bill's, and other bad requests as the bill's", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(400, { error: { message: "claude-sonnet-5-5 is not a valid model ID" } })));
+    await expect(chatCompletion(env, model, messages)).rejects.toBeInstanceOf(AccountError);
+    vi.stubGlobal("fetch", vi.fn(async () => json(400, { error: { message: "prompt is too long" } })));
+    await expect(chatCompletion(env, model, messages)).rejects.not.toBeInstanceOf(AccountError);
   });
 
   it("retries a rate limit or server error once", async () => {
