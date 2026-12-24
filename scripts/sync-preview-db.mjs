@@ -31,6 +31,8 @@ export const DEFAULT_CHUNK_BYTES = 90_000
 export const DEFAULT_RETRIES = 8
 export const DEFAULT_MAX_STATEMENT_BYTES = 100_000
 export const SKIPPABLE_OVERSIZED = /INSERT INTO "pipeline_state".*senate_vote_menu_cache_/s
+/** A bill summary row over D1's statement limit; preview shows that bill with its placeholder instead. */
+export const SKIPPABLE_OVERSIZED_DIGEST = /^INSERT INTO "bill_digests"/
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workerDir = path.join(repoRoot, 'workers', 'senate_data_worker')
@@ -70,6 +72,7 @@ export function splitSqlStatements(sql) {
 export function filterDumpStatements(statements, maxBytes = DEFAULT_MAX_STATEMENT_BYTES) {
   const kept = []
   let skippedMenu = 0
+  let skippedDigests = 0
   for (const statement of statements) {
     if (statement.length <= maxBytes) {
       kept.push(statement)
@@ -82,10 +85,17 @@ export function filterDumpStatements(statements, maxBytes = DEFAULT_MAX_STATEMEN
       )
       continue
     }
+    if (SKIPPABLE_OVERSIZED_DIGEST.test(statement)) {
+      skippedDigests += 1
+      process.stderr.write(
+        `Skipping ${statement.length}-byte bill_digests row (D1 SQLITE_TOOBIG); that bill shows its placeholder on preview.\n`,
+      )
+      continue
+    }
     const preview = statement.replace(/\s+/g, ' ').slice(0, 90)
     throw new Error(`Refusing oversized SQL (${statement.length} bytes): ${preview}`)
   }
-  return { statements: kept, skippedMenu }
+  return { statements: kept, skippedMenu, skippedDigests }
 }
 
 export function chunkStatements(
@@ -153,6 +163,16 @@ function wranglerEntry() {
     throw new Error('wrangler not found — run npm --prefix workers/senate_data_worker ci')
   }
   return local
+}
+
+/** True when wrangler has a saved `wrangler login` session on this machine. */
+function hasWranglerLogin() {
+  const result = spawnSync(process.execPath, [wranglerEntry(), 'whoami'], {
+    cwd: workerDir,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  return result.status === 0 && !/not authenticated/i.test(`${result.stdout}${result.stderr}`)
 }
 
 export function isRetryableD1Error(detail) {
@@ -305,8 +325,11 @@ export function runSync({
     )
     return cfg
   }
-  if (!process.env.CLOUDFLARE_API_TOKEN || !process.env.CLOUDFLARE_ACCOUNT_ID) {
-    throw new Error('CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required')
+  const hasApiToken = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)
+  if (!hasApiToken && !hasWranglerLogin()) {
+    throw new Error(
+      'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required (or sign in once with `npx wrangler login` in workers/senate_data_worker)',
+    )
   }
 
   const resolvedDump = dumpPath || path.join(tmpdir(), 'congress-tracker-preview-clone.sql')
