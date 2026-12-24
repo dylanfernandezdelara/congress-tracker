@@ -1,0 +1,128 @@
+{
+  "id": "119-hr-9237",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Rep. Mike Bost (R-IL-12)",
+    "section": "metadata",
+    "quote": "SPONSOR: Rep. Bost, Mike [R-IL-12]",
+    "hint": "Bost"
+  },
+  "status": {
+    "fact": "Passed both chambers (House agreed to Senate version 372-51); sent to the President 2026-12-21; not law",
+    "section": "metadata",
+    "quote": "STATUS: Passed both chambers; sent to the President — not law"
+  },
+  "amounts": [
+    {
+      "fact": "$833.33 more a month for the most severely disabled veterans (those getting aid and attendance under 1114(r) or (t))",
+      "section": "Sec. 104(a)(1)",
+      "quote": "pay the veteran a supplemental monthly allowance at the rate of $833.33"
+    },
+    {
+      "fact": "$461 million authorized for State veterans homes",
+      "section": "Sec. 333(a)",
+      "quote": "There is authorized to be appropriated to the Secretary of Veterans Affairs $461,000,000"
+    },
+    {
+      "fact": "$1.18 billion authorized, Manchester, New Hampshire medical facility",
+      "section": "Sec. 328",
+      "quote": "Construction, Major Projects account $1,180,000,000"
+    },
+    {
+      "fact": "$1.64 billion authorized, Indianapolis medical facility",
+      "section": "Sec. 330",
+      "quote": "Construction, Major Projects account $1,641,570,000"
+    },
+    {
+      "fact": "$420.7 million authorized, West Los Angeles",
+      "section": "Sec. 331",
+      "quote": "$420,700,000 for the projects authorized in subsection (a)"
+    },
+    {
+      "fact": "$200 million for suicide prevention grants, fiscal 2027-2029",
+      "section": "Sec. 306",
+      "quote": "a total of $200,000,000 for fiscal years 2027 through 2029"
+    },
+    {
+      "fact": "$20 million a year for mental health provider grants, 2027-2029",
+      "section": "Sec. 308",
+      "quote": "to carry out the pilot program under this section $20,000,000 for each of fiscal years 2027 through 2029"
+    }
+  ],
+  "effective": [
+    {
+      "fact": "No single effective date. Combat-injured retirees: payments for months beginning on or after enactment",
+      "section": "Sec. 101(d)",
+      "quote": "The amendments made by this section shall apply to payments for months beginning on or after the date of the enactment of this Act.",
+      "hint": "enact|becomes law|signed"
+    },
+    {
+      "fact": "The $833.33 allowance starts January 1, 2027",
+      "section": "Sec. 104(a)(1)(B)",
+      "quote": "shall take effect on January 1, 2027, and shall apply to months beginning on or after such date",
+      "hint": "January 1, 2027"
+    }
+  ],
+  "buried": [
+    {
+      "fact": "Combat-injured veterans medically retired before 20 years may collect full retired pay and VA disability pay together",
+      "section": "Sec. 101(a)",
+      "quote": "may receive, without regard to the member's years of service or the minimum disability rating requirement",
+      "hint": "retired pay|retirement pay|both"
+    },
+    {
+      "fact": "Surviving spouses who remarry keep VA survivor benefits",
+      "section": "Sec. 102(a)",
+      "quote": "the remarriage of a surviving spouse shall not bar the furnishing of benefits under section 1311 or 1562 of this title",
+      "hint": "remarr"
+    },
+    {
+      "fact": "Guard and Reserve training time counts toward VA home loans; a 14-day path carries an extra 1-point fee",
+      "section": "Sec. 104(d)",
+      "quote": "has completed a total service of at least 14 days on active duty",
+      "hint": "Guard|Reserve|home loan"
+    },
+    {
+      "fact": "VA may not deny a claim only because the veteran missed a medical exam",
+      "section": "Sec. 105(a)",
+      "quote": "the Secretary may not deny such claim on the sole basis that such veteran failed to appear for such medical examination",
+      "hint": "miss(ed|ing)|fail(ed|s)? to (appear|show)|exam"
+    },
+    {
+      "fact": "Drive-time and wait-time limits for VA care (30 minutes/20 days primary, 60 minutes/28 days specialty) go into law for eight years, and VA cannot count its telehealth slots",
+      "section": "Sec. 601(a)",
+      "quote": "the Secretary shall not take into consideration the availability of telehealth appointments from the Department",
+      "hint": "30 minutes|20 days|28 days|60 minutes|drive"
+    },
+    {
+      "fact": "Inpatient mental health and addiction programs: screening within 48 hours, and priority patients admitted within 48 hours or offered outside care",
+      "section": "Sec. 601(a)(1)(C)",
+      "quote": "admit the veteran to a covered treatment program not later than 48 hours after the date of such determination",
+      "hint": "48 hours"
+    },
+    {
+      "fact": "One-year pilot giving opioid overdose reversal medicine free to any veteran, on their word that they served",
+      "section": "Sec. 322",
+      "quote": "the Secretary shall make covered medications available to any veteran at no charge",
+      "hint": "opioid|overdose|naloxone"
+    },
+    {
+      "fact": "Pilot grants to nonprofits that provide service dogs, up to $2 million each a year",
+      "section": "Sec. 327",
+      "quote": "A grant awarded to a nonprofit entity under this section may not exceed $2,000,000 in a fiscal year",
+      "hint": "service dog|\\bdogs?\\b"
+    },
+    {
+      "fact": "Layoffs at VA need 60 days' notice to Congress and affected staff",
+      "section": "Sec. 642",
+      "quote": "not later than the date that is 60 days before the date on which the Secretary commences carrying out such reduction in force",
+      "hint": "60 days|layoff|reduction in force"
+    },
+    {
+      "fact": "Part of the cost side: higher VA home loan fee rates are extended from June 9, 2034 to January 1, 2037",
+      "section": "Sec. 104(b)",
+      "quote": "in the loan fee table, by striking “June 9, 2034” each place it appears and inserting “January 1, 2037”",
+      "hint": "2037|loan fee"
+    }
+  ]
+}

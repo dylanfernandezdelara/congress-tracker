@@ -1,0 +1,40 @@
+{
+  "id": "119-hjres-210",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Rep. Vince Fong (R-CA-20)",
+    "section": "metadata",
+    "quote": "SPONSOR: Rep. Fong, Vince [R-CA-20]",
+    "hint": "Fong"
+  },
+  "status": {
+    "fact": "Passed both chambers (House 216-211, Senate 51-46); sent to the President 2026-12-18; not law",
+    "section": "metadata",
+    "quote": "STATUS: Passed both chambers; sent to the President — not law"
+  },
+  "amounts": [],
+  "amounts_note": "The resolution has no dollar amounts.",
+  "effective": [],
+  "effective_note": "The resolution states no effective date. Any date is an invention.",
+  "buried": [
+    {
+      "fact": "The EPA decision would have no force or effect",
+      "section": "Resolving clause",
+      "quote": "such rule shall have no force or effect",
+      "hint": "no (legal )?(force|effect)|cancel|undo|void|wipe"
+    },
+    {
+      "fact": "The EPA decision dates from October 20, 2023",
+      "section": "Resolving clause",
+      "quote": "88 Fed. Reg. 72461 (October 20, 2023)",
+      "hint": "2023"
+    },
+    {
+      "fact": "It is about California standards for ocean-going vessels at berth",
+      "section": "Resolving clause",
+      "quote": "California State Nonroad Engine Pollution Control Standards; Ocean-Going Vessels At-Berth; Notice of Decision",
+      "hint": "ship|vessel"
+    }
+  ],
+  "buried_note": "One operative sentence, so only three facts exist and none is far from the top. The text does not say what the California rule requires; details of it are outside the source."
+}
