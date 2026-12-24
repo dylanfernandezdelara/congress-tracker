@@ -167,6 +167,8 @@ async function partNotes(env: Env, model: DigestModel, prepared: PreparedBill, s
     const results = await Promise.allSettled(slice.map((r) => paidChat(env, model, r.messages, spent)));
     results.forEach((r, j) => {
       if (r.status === "fulfilled") contents[i + j] = r.value.content;
+      // Not a missing part: the account or model setting is refused, and the bill must not be parked for it.
+      else if (r.reason instanceof AccountError) throw r.reason;
     });
   }
   return notesFrom(contents);
