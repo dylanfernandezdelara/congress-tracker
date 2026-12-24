@@ -22,6 +22,29 @@ describe("billFactsFromActions", () => {
     ]);
   });
 
+  it("H.J.Res. 210 (119th): the short 'Passed House:' wording counts, and the Senate's own line is not a second vote", () => {
+    const actions: CongressAction[] = [
+      { actionDate: "2026-12-03", text: "Passed Senate without amendment by Yea-Nay Vote. 51 - 46. Record Vote Number: 288. (consideration: CR S5939)" },
+      { actionDate: "2026-12-03", text: "Passed/agreed to in Senate: Passed Senate without amendment by Yea-Nay Vote. 51 - 46. Record Vote Number: 288." },
+      { actionDate: "2026-09-15", text: "On passage Passed by the Yeas and Nays: 216 - 211 (Roll no. 306). (text: CR H5680)" },
+      { actionDate: "2026-09-15", text: "Passed House: On passage Passed by the Yeas and Nays: 216 - 211 (Roll no. 306). (text: CR H5680)" },
+    ];
+    const facts = billFactsFromActions({ congress: 119, type: "HJRES", number: 210 }, actions);
+    expect(facts.status.stage).toBe("passed_both");
+    expect(facts.votes).toEqual([
+      expect.objectContaining({ chamber: "House", vote_date: "2026-09-15", result: "Passed", yeas: 216, nays: 211 }),
+      expect.objectContaining({ chamber: "Senate", vote_date: "2026-12-03", result: "Passed", yeas: 51, nays: 46 }),
+    ]);
+  });
+
+  it("H.Res. 1705 (119th): 'Agreed to in House:' is a passage", () => {
+    const facts = billFactsFromActions({ congress: 119, type: "HRES", number: 1705 }, [
+      { actionDate: "2026-12-10", text: "Agreed to in House: On motion to suspend the rules and agree to the resolution, as amended Agreed to by voice vote." },
+    ]);
+    expect(facts.status).toEqual({ stage: "passed_chamber", label: "Agreed to in the House" });
+    expect(facts.votes).toEqual([expect.objectContaining({ chamber: "House", result: "Passed", how: "voice" })]);
+  });
+
   it("H.R. 5334 (119th): both chambers by roll call, House agreed to Senate amendments, signed into law", () => {
     const actions: CongressAction[] = [
       { actionDate: "2026-09-18", text: "Became Public Law No: 119-111." },
