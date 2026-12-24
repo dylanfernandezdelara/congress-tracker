@@ -1,7 +1,7 @@
 /**
  * Keyword search over the bills the site has a summary of: our plain-English one, or the official CRS one.
  *
- * A plain scan, no full-text index: 2,658 bills take about 30 ms in production D1 (2026-12-24), and D1 cannot export a
+ * A plain scan, no full-text index: 2,658 bills take about 140 ms in production D1 (2026-12-24), and D1 cannot export a
  * database that holds FTS tables, which `npm run sync:preview-db` needs. Revisit if the table grows tenfold.
  *
  * Results carry no status or votes. D1 does not know the current status of most bills outside the feed (see

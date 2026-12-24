@@ -1,7 +1,6 @@
 import { stripLocalSampleLabel } from "../../../../shared/bill-id";
 import type { FeedItem } from "../../../../shared/feed-api-types";
 import type { RecentLawItem, RecentLawsResponse } from "../../../../shared/laws-api-types";
-import { EXECUTIVE_SIGNAL_LOOKBACK_DAYS } from "../constants";
 import type { Env } from "../config";
 import { selectRecentlyEnactedBills } from "../d1/lifecycle";
 import type { FeedBillRow } from "../d1/votes";
@@ -61,10 +60,8 @@ export async function buildRecentLaws(
     return { congress, session, laws, as_of: asOf };
   }
 
-  const executiveSince = lookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS);
   const items = await buildFeedItemsForBills(env, feedBillRowsForLaws(laws), {
     now: asOf,
-    executiveSince,
   });
 
   return {

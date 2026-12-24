@@ -282,7 +282,7 @@ export async function getLatestPassageVoteDate(env: Env): Promise<string | null>
 
 /**
  * Count incomplete digests in the same first `FEED_MAX_BILLS` window as
- * `/feed/latest` (passage ∪ executive-linked ∪ intros, ordered by latest
+ * `/feed/latest` (passage ∪ intros, ordered by latest
  * activity). Uncapped membership would stay degraded after a busy stretch
  * because daily rewrite only visits that window. Session-backfill rows
  * outside the window are expected to lack rewrites.

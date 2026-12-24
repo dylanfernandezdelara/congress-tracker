@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { daysAgoLookbackStartIso, inclusiveLookbackStartIso } from "../../../../shared/lookback";
 import {
-  EXECUTIVE_SIGNAL_LOOKBACK_DAYS,
   INTRO_FEED_MAX_NEW,
   INTRO_LOOKBACK_DAYS,
   VOTE_LOOKBACK_DAYS,
@@ -168,12 +167,11 @@ INSERT INTO bill_digests (congress, bill_type, number, title, policy_area) VALUE
 });
 
 describe("feedMembershipWindowBinds", () => {
-  it("owns the vote/executive/intro lookback trio", () => {
+  it("owns the vote and intro lookbacks", () => {
     const asOf = new Date("2026-09-08T12:00:00.000Z");
     expect(feedMembershipWindowBinds(asOf, true)).toEqual(
       feedMembershipBinds(
         daysAgoLookbackStartIso(VOTE_LOOKBACK_DAYS, asOf),
-        daysAgoLookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS, asOf),
         inclusiveLookbackStartIso(INTRO_LOOKBACK_DAYS, asOf),
         true
       )

@@ -1,5 +1,4 @@
 import {
-  EXECUTIVE_SIGNAL_LOOKBACK_DAYS,
   FEED_MAX_BILLS,
   INTRO_LOOKBACK_DAYS,
   PROCESS_MAX_HYDRATIONS_PER_RUN,
@@ -146,7 +145,6 @@ export async function runFeedPipeline(
     const feedWindowBills = await selectFeedBills(
       env.DB,
       lookback,
-      lookbackStartIso(EXECUTIVE_SIGNAL_LOOKBACK_DAYS),
       inclusiveLookbackStartIso(INTRO_LOOKBACK_DAYS),
       FEED_MAX_BILLS
     );
