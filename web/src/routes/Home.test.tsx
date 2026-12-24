@@ -74,6 +74,13 @@ function expectedFloorChip(houseLast: string, senateLast: string): string {
 
 describe('Home', () => {
   beforeEach(() => {
+    // Rails link to bills outside the feed page; a test that opens one gets this unless it says otherwise.
+    fetchBill.mockReset().mockResolvedValue({
+      item: makeFeedItem({ bill: { congress: 119, type: 'HR', number: 33, title: 'Contracting bill' } }),
+      status_checked: true,
+    })
+    // jsdom has none; opening a linked bill scrolls to it.
+    HTMLElement.prototype.scrollIntoView = vi.fn()
     stubHomeRouteDefaults(homeApi)
   })
 
@@ -500,6 +507,8 @@ describe('Home', () => {
     expect(params).toContain('align=1')
     expect(params).not.toContain('chamber=')
     expect(params).not.toContain('q=')
+    expect(await screen.findByRole('list', { name: 'Linked bill' })).toBeInTheDocument()
+    expect(fetchBill).toHaveBeenCalledExactlyOnceWith('119-hr-33')
   })
 
   it('opens a member profile from a left-rail spotlight', async () => {
