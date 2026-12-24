@@ -34,6 +34,7 @@ days_ago() {
 }
 
 D_TODAY="$(days_ago 0)"
+D_TOMORROW="$(date -u -v+1d +%Y-%m-%d 2>/dev/null || date -u -d tomorrow +%Y-%m-%d)"
 D_RECENT="$(days_ago 1)"
 D_MID="$(days_ago 4)"
 D_OLDER="$(days_ago 9)"
@@ -250,6 +251,26 @@ CREATE TABLE IF NOT EXISTS bill_text_changes (
   checked_at TEXT NOT NULL,
   PRIMARY KEY (congress, bill_type, bill_number)
 );
+CREATE TABLE IF NOT EXISTS committee_meetings (
+  congress INTEGER NOT NULL,
+  event_id TEXT NOT NULL,
+  chamber TEXT,
+  day TEXT NOT NULL,
+  starts_at TEXT,
+  type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  title TEXT NOT NULL,
+  committees_json TEXT NOT NULL,
+  location TEXT,
+  bills_json TEXT NOT NULL,
+  source_updated_at TEXT NOT NULL,
+  PRIMARY KEY (congress, event_id)
+);
+CREATE TABLE IF NOT EXISTS pipeline_state (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 -- Offline sample mode: wipe live-ingested feed rows so seed replaces rather
 -- than merging production-shaped local ingest.
@@ -260,6 +281,7 @@ DELETE FROM bill_lifecycle;
 DELETE FROM nominations;
 DELETE FROM confirmation_votes;
 DELETE FROM bill_text_changes;
+DELETE FROM committee_meetings;
 
 -- Offline sample mode: drop real-roster rows so hasRealMemberRoster stays false
 -- and LOCAL:* defectors/portfolios remain visible in /stats/defectors.json and
@@ -435,6 +457,19 @@ INSERT OR REPLACE INTO confirmation_votes
 VALUES
   ('Senate', 119, 2, 9101, 119, 100, 0, 'On the Nomination', 'Confirmed', 58, 40, '${D_RECENT}'),
   ('Senate', 119, 2, 9102, 119, 101, 0, 'On the Nomination', 'Confirmed', 62, 36, '${D_MID}');
+
+INSERT OR REPLACE INTO committee_meetings
+  (congress, event_id, chamber, day, starts_at, type, status, title, committees_json, location, bills_json, source_updated_at)
+VALUES
+  (119, 'local-1', 'House', '${D_TODAY}', '${D_TODAY}T15:00:00.000Z', 'Hearing', 'scheduled',
+   'Hearing on energy permitting (local sample)', '["House Energy and Commerce"]', 'Rayburn House Office Building, 2123',
+   '[{"congress":119,"type":"hr","number":1},{"congress":119,"type":"hr","number":7777}]', 'sample'),
+  (119, 'local-2', 'Senate', '${D_TOMORROW}', '${D_TOMORROW}T18:30:00.000Z', 'Open Business Meeting', 'postponed',
+   'Business meeting to consider pending nominations (local sample)', '["Senate Judiciary"]', 'Dirksen Senate Office Building, 226', '[]', 'sample'),
+  (119, 'local-3', 'House', '${D_RECENT}', '${D_RECENT}T19:00:00.000Z', 'Meeting', 'scheduled',
+   'Rules for floor debate (local sample)', '["House Rules"]', 'Capitol, H-313', '[]', 'sample');
+INSERT OR REPLACE INTO pipeline_state (key, value_json, updated_at)
+VALUES ('committee_meetings_checked_at', '{"at":"${D_TODAY}T12:00:00.000Z"}', '${D_TODAY}T12:00:00.000Z');
 SQL
 
 generate_roster_sql() {
