@@ -99,6 +99,7 @@ vi.mock('./api/client', () => ({
   fetchDefectors: vi.fn().mockResolvedValue({ defectors: [] }),
   fetchPolicyAreas: vi.fn().mockResolvedValue({ items: [] }),
   fetchMembersSearch: vi.fn().mockResolvedValue({ items: [], q: '', limit: 8 }),
+  fetchSchedule: vi.fn().mockResolvedValue({ upcoming: [], past: [], has_more_past: false, checked_at: null }),
   fetchPortfolioStats: vi.fn().mockResolvedValue({
     gainers: [],
     losers: [],

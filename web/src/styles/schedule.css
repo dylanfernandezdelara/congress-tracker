@@ -1,0 +1,169 @@
+@layer components {
+  .schedule {
+    margin-top: 2.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid hsl(var(--twc-border));
+    scroll-margin-top: 4.5rem;
+  }
+
+  .schedule-heading {
+    margin: 0;
+    font-size: var(--type-heading-size);
+    font-weight: 650;
+    letter-spacing: -0.3px;
+    color: hsl(var(--twc-foreground));
+  }
+
+  .schedule-note,
+  .schedule-empty {
+    margin: 0.35rem 0 0;
+    font-size: var(--type-body-size);
+    line-height: 1.45;
+    color: hsl(var(--twc-secondary));
+  }
+
+  .schedule-part {
+    margin: 1.75rem 0 0;
+    font-size: var(--type-ui-size);
+    font-weight: 600;
+    color: hsl(var(--twc-foreground));
+  }
+
+  .meeting-day {
+    margin: 1rem 0 0.5rem;
+    font-size: var(--type-body-size);
+    font-weight: 500;
+    color: hsl(var(--twc-secondary));
+  }
+
+  .meeting-list,
+  .meeting-bills ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .schedule-part + div > .meeting-list:first-child {
+    margin-top: 0.75rem;
+  }
+
+  .meeting {
+    display: grid;
+    gap: 0.25rem 1rem;
+    padding: 1rem 0;
+    border-top: 1px solid hsl(var(--twc-border));
+  }
+
+  @media (min-width: 640px) {
+    .meeting {
+      grid-template-columns: 5.5rem minmax(0, 1fr);
+    }
+  }
+
+  .meeting-time {
+    margin: 0;
+    font-size: var(--type-caption-size);
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    color: hsl(var(--twc-secondary));
+  }
+
+  .meeting-main {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .meeting-title {
+    margin: 0;
+    font-size: var(--type-ui-size);
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: -0.15px;
+    color: hsl(var(--twc-foreground));
+    overflow-wrap: anywhere;
+  }
+
+  .meeting.is-off .meeting-title,
+  .meeting.is-off .meeting-time {
+    text-decoration: line-through;
+    color: hsl(var(--twc-secondary));
+  }
+
+  .meeting-status {
+    margin: 0;
+    font-size: var(--type-caption-size);
+    font-weight: 600;
+    color: hsl(var(--twc-fail));
+  }
+
+  .meeting-meta {
+    margin: 0;
+    font-size: var(--type-caption-size);
+    line-height: 1.45;
+    color: hsl(var(--twc-secondary));
+    overflow-wrap: anywhere;
+  }
+
+  .meeting-bills {
+    width: 100%;
+    margin-top: 0.35rem;
+  }
+
+  .meeting-bill,
+  .meeting-more,
+  .meeting-source {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    font-size: var(--type-caption-size);
+    color: hsl(var(--twc-secondary));
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--twc-link-decoration));
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  /* The 44px target reaches into the row's own padding instead of adding to it. */
+  .meeting-source {
+    margin: -0.35rem 0 -0.85rem;
+  }
+
+  .meeting-bill {
+    gap: 0.5rem;
+    font-size: var(--type-body-size);
+    line-height: 1.4;
+    color: hsl(var(--twc-foreground));
+  }
+
+  .meeting-bill-id {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .meeting-bill:hover,
+  .meeting-more:hover,
+  .meeting-source:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .meeting-bill:focus-visible,
+  .meeting-more:focus-visible,
+  .meeting-source:focus-visible {
+    outline: 2px solid hsl(var(--twc-foreground));
+    outline-offset: 2px;
+  }
+
+  .schedule > .ghost-button {
+    min-height: 44px;
+    margin-top: 0.5rem;
+  }
+}

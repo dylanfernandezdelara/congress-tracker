@@ -31,6 +31,7 @@ const homeApi = vi.hoisted(() => ({
   fetchTightnessStats: vi.fn(),
   fetchVoteDefectors: vi.fn(),
   fetchPortfolioStats: vi.fn(),
+  fetchSchedule: vi.fn(),
 }))
 
 const {

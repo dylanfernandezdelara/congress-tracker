@@ -68,7 +68,8 @@ test('seed clears real roster so LOCAL left-rail spotlights stay visible', () =>
 })
 
 test('seeded votes use recent (lookback-window) dates, not stale literals', () => {
-  const sql = printSql()
+  // The sample schedule has a meeting tomorrow on purpose.
+  const sql = printSql().replace(/INSERT OR REPLACE INTO committee_meetings[\s\S]*?;\n/, '')
   const dates = [...sql.matchAll(/'(\d{4}-\d{2}-\d{2})'/g)].map((m) => m[1])
   assert.ok(dates.length >= 3, 'expected at least three seeded vote dates')
 

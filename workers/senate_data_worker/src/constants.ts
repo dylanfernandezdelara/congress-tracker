@@ -205,6 +205,17 @@ export const EXECUTIVE_POSTS_CRON_UTC = "20 * * * *";
  * frees the write lease before the 10:00 feed.
  */
 export const SUMMARY_SWEEP_CRON_UTC = "35 * * * *";
+/** Committee schedule (pipeline/run-committee-meetings.ts). Writes only its own table, so it takes no write lease. */
+export const COMMITTEE_MEETINGS_CRON_UTC = "50 * * * *";
+/**
+ * Meetings changed this recently are read. The longest a meeting was seen posted ahead, unedited, is 45 days
+ * (535 meetings read 2026-12-24), so 90 finds every upcoming meeting and every one of the last 45 days.
+ */
+export const MEETINGS_CHANGED_WITHIN_DAYS = 90;
+/** One request each. The first fill (about 380 meetings) takes two runs; after that a run reads a handful. */
+export const MEETINGS_MAX_READS_PER_RUN = 200;
+export const SCHEDULE_MAX_UPCOMING = 200;
+export const SCHEDULE_PAST_PAGE_SIZE = 10;
 /** Eval rounds (eval/run-eval.ts): checks for a queued request every minute; idle ticks are one D1 read. */
 export const EVAL_CRON_UTC = "* * * * *";
 

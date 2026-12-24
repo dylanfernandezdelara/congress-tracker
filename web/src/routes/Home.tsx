@@ -20,6 +20,7 @@ import { FloorStatusChip } from '../components/FloorStatusChip'
 import { LeftSidebar } from '../components/LeftSidebar'
 import { LinkedBillNotice } from '../components/LinkedBillNotice'
 import { MemberProfileProvider } from '../components/MemberProfileProvider'
+import { CommitteeSchedule } from '../components/CommitteeSchedule'
 import { RecentConfirmationsSection } from '../components/RecentConfirmationsSection'
 import { RecentLawsSection } from '../components/RecentLawsSection'
 import { RightRail } from '../components/RightRail'
@@ -91,6 +92,7 @@ export default function Home() {
     patchAdvancedFilters,
     clearAdvancedFilters,
     toggleRow,
+    openBill,
     dismissLinkedBillNotice,
     retryLinkedBill,
   } = useFeedPagination()
@@ -444,6 +446,8 @@ export default function Home() {
             ) : null}
           </section>
         ) : null}
+
+        <CommitteeSchedule enabled={feedSettled} onOpenBill={openBill} />
 
         <div className="home-feed-secondary">
           <RecentLawsSection

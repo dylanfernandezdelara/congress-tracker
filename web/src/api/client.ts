@@ -12,6 +12,7 @@ import type {
   TightnessStatsResponse,
   RecentConfirmationsResponse,
   RecentLawsResponse,
+  ScheduleResponse,
   SearchResponse,
   SessionStatsResponse,
   VoteDefectorsResponse,
@@ -76,6 +77,11 @@ export async function fetchBill(billParam: string): Promise<BillResponse> {
 /** Bills the site has a summary of, by keyword or bill number. */
 export async function searchBills(q: string): Promise<SearchResponse> {
   return fetchJson<SearchResponse>(`/search/bills.json?${new URLSearchParams({ q })}`)
+}
+
+/** Committee meetings: today, upcoming and past. `pastOffset` > 0 gets only older past ones. */
+export async function fetchSchedule(pastOffset = 0): Promise<ScheduleResponse> {
+  return fetchJson<ScheduleResponse>(`/schedule/meetings.json${pastOffset ? `?past_offset=${pastOffset}` : ''}`)
 }
 
 export async function fetchMembersSearch(options: {

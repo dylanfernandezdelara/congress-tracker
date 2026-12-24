@@ -1,5 +1,5 @@
 /** Bump when adding DDL or one-shot migrations. */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 const SCHEMA_VERSION_KEY = "schema_version";
 
@@ -326,6 +326,24 @@ export const SCHEMA_DDL = [
   collected_at TEXT,
   cost REAL
 )`,
+  // Committee hearings and meetings from Congress.gov (pipeline/run-committee-meetings.ts). `day` is the calendar day in
+  // Washington; `starts_at` is UTC, null when only the day is known; `bills_json` is the bills Congress.gov lists.
+  `CREATE TABLE IF NOT EXISTS committee_meetings (
+  congress INTEGER NOT NULL,
+  event_id TEXT NOT NULL,
+  chamber TEXT,
+  day TEXT NOT NULL,
+  starts_at TEXT,
+  type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  title TEXT NOT NULL,
+  committees_json TEXT NOT NULL,
+  location TEXT,
+  bills_json TEXT NOT NULL,
+  source_updated_at TEXT NOT NULL,
+  PRIMARY KEY (congress, event_id)
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_committee_meetings_day ON committee_meetings (day, starts_at)`,
   // Eval rounds run by the worker on demand (eval/run-eval.ts): a request names bills and candidate models; each
   // finished generation is one output row. Never read by the site.
   `CREATE TABLE IF NOT EXISTS eval_requests (
@@ -429,6 +447,11 @@ export const SCHEMA_MIGRATIONS: ReadonlyArray<{ toVersion: number; statements: s
   {
     // eval_requests / eval_outputs (SCHEMA_DDL): on-demand eval rounds.
     toVersion: 17,
+    statements: [],
+  },
+  {
+    // committee_meetings (SCHEMA_DDL): the committee schedule.
+    toVersion: 18,
     statements: [],
   },
 ];
