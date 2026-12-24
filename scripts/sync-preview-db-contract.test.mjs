@@ -105,7 +105,7 @@ test('SQL split, chunk, dump vote stats, and drop SQL keep system tables', () =>
   assert.doesNotMatch(drop, /sqlite_sequence/)
 })
 
-test('filterDumpStatements skips only the senate vote-menu cache row', () => {
+test('filterDumpStatements skips only the vote-menu cache and oversized bill summaries', () => {
   const menu = `INSERT INTO "pipeline_state" ("key","value_json","updated_at") VALUES('senate_vote_menu_cache_119_2','${'x'.repeat(120_000)}','2026-08-08');`
   const filtered = filterDumpStatements([
     'INSERT INTO "votes" VALUES(1);',
@@ -114,8 +114,11 @@ test('filterDumpStatements skips only the senate vote-menu cache row', () => {
   assert.equal(filtered.skippedMenu, 1)
   assert.deepEqual(filtered.statements, ['INSERT INTO "votes" VALUES(1);'])
 
+  const digest = `${'INSERT INTO "bill_digests" VALUES(\''}${'y'.repeat(120_000)}');`
+  assert.equal(filterDumpStatements([digest]).skippedDigests, 1)
+
   assert.throws(
-    () => filterDumpStatements([`${'INSERT INTO "bill_digests" VALUES(\''}${'y'.repeat(120_000)}');`]),
+    () => filterDumpStatements([`${'INSERT INTO "votes" VALUES(\''}${'y'.repeat(120_000)}');`]),
     /Refusing oversized SQL/,
   )
 })
