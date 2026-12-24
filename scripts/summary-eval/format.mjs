@@ -11,7 +11,7 @@ import { loadOutputs, runDir } from './lib.mjs'
 
 /** A word is anything between spaces that holds a letter or digit, so a lone dash is not one. */
 const words = (s) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
-const ABBREVIATIONS = /\b(?:[A-Z]\.)+|\b(?:Rep|Sen|Dr|Mr|Ms|Mrs|St|No|vs|Inc|Jr|Sr)\./g
+const ABBREVIATIONS = /\b(?:[A-Z]\.)+(?:(?:Con\.)?Res\.)?|\b(?:Rep|Sen|Dr|Mr|Ms|Mrs|St|No|vs|Inc|Jr|Sr)\./g
 const sentences = (s) => s.replace(ABBREVIATIONS, (m) => m.replaceAll('.', '')).split(/[.!?]["”’)]*\s+(?=\S)/).length
 
 export function checkFormat(content) {

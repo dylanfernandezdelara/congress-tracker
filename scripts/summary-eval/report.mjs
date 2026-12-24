@@ -26,9 +26,9 @@ const ordinary = bills.filter((b) => !['taste', 'omnibus'].includes(b.role)).map
 const omnibus = bills.find((b) => b.role === 'omnibus').id
 
 const tables = [
-  table('Shape', ['Model + prompt', 'Fully in shape', 'Violations', 'Mean words', 'Longest bullet', 'Longest headline'], combos.map((c) => {
+  table('Shape', ['Model + prompt', 'Fully in shape', 'Violations', 'Mean words'], combos.map((c) => {
     const f = of(c).map((o) => checkFormat(o.content))
-    return [name(c), `${f.filter((x) => !x.violations.length).length} of ${f.length}`, f.reduce((n, x) => n + x.violations.length, 0), Math.round(mean(f.map((x) => x.words))), Math.max(...f.flatMap((x) => x.bulletWords)), Math.max(...f.map((x) => x.headlineWords))]
+    return [name(c), `${f.filter((x) => !x.violations.length).length} of ${f.length}`, f.reduce((n, x) => n + x.violations.length, 0), Math.round(mean(f.map((x) => x.words)))]
   })),
   table('Main point told', ['Model + prompt', 'Yes', 'Partly', 'No'], combos.map((c) => [name(c), ...['yes', 'partly', 'no'].map((v) => count(of(c), (r) => Number(r.main === v)))])),
   table('Facts', ['Model + prompt', 'Outputs', 'Wrong', 'Not in source', 'Sponsor right / wrong / absent', 'Effective date right / wrong / absent'], combos.map((c) => {
