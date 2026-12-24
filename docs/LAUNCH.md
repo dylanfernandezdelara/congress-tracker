@@ -6,11 +6,12 @@ Started 2026-10-17. Rewritten 2026-12-14 after the midterms passed and the list 
 
 ## Status (2026-12-23)
 
-**Not ready to announce.** Production is degraded and none of the product items below have landed on main.
+**Not ready to announce.** Summaries are stalled (P0-1) and the product items below are not built yet.
 
 - Proposed target: **announce the week of Monday 2027-01-04**, with the opening of the 120th Congress (2027-01-03) as the hook. *Awaiting Dylan's decision (D1).*
 - Dylan set the product direction on 2026-12-14 (below). It adds sharing overlays, following, hearings, donations and analytics, so the list was re-cut the same day.
-- Main has had only pipeline and eval work since 2026-10-18. The site-audit work (#247) is written but not merged and conflicts with main.
+- 2026-12-23: site audit (#247) merged and live; #246 closed; #233 rebased and waiting on the Stripe link. Dylan gave Claude standing permission to merge.
+- `/health` now reports `placeholder_summary_count` (11 on 2026-12-23).
 
 ## How this runs
 
@@ -40,10 +41,10 @@ Mobile is where most people will open a shared link, so it is the default surfac
 |---|---|---|
 | D1 | Launch date and hook | Week of 2027-01-04, new Congress as the hook. Hearings ship as one worked example, not full coverage (see H1). |
 | D2 | Summaries account | Add OpenRouter credits (P0-1); the account ran out around 2026-12-13. Consider auto top-up. |
-| D3 | Stripe | Connect Stripe to Claude Code (`/mcp` → "claude.ai Stripe"), or create a Payment Link by hand: "customer chooses what to pay", one-time. Say whether a monthly option is wanted. |
+| D3 | Stripe | Connected 2026-12-23. Two accounts: "DFDL Studio" (live) and a sandbox. Confirm the live account is the one donations go to (donors see its name on their statement), and whether a monthly option is wanted. |
 | D4 | Analytics | PostHog (events, funnels, feature flags, A/B tests in one). Create the project and send the project key; it is a public key. Run it without cookies so the site needs no consent banner. Turbopuffer is a search database, not analytics. |
 | D5 | Old-bill coverage | Whole-Congress summary backfill (~$20). Decide after S1 lands. |
-| D6 | Stale PRs | Close #246 (midterms guide). Park #248 (Astryx). #233 (support link) is revived as $1. |
+| D6 | Stale PRs | Done: #246 closed, #248 parked, #233 revived as $1. #244 and #245 still open. |
 | D7 | Which hearing first | Name the AI-leaders hearing you have in mind (committee and rough date) for H1. |
 
 ## P0: production is broken
@@ -65,7 +66,7 @@ Nothing else matters until these are green. `/health` must report `ok` for seven
 
 ### Merge what is already written
 
-- [ ] **M1 Site audit (#247).** One status line per feed row, the party-line fix, mobile order, bill detail fixes, summary feedback removed. *2026-12-18: rebased onto main on local branch `claude/site-audit-rebased` (worktree `../congress-tracker-audit`), keeping main's model fallback and both `/health` fields; `npm test` passes (worker 127 files, web 55, 119 script tests). Not pushed. Still to run: `qa:web`, review, preview.*
+- [x] ~~**M1 Site audit (#247).**~~ Merged and live 2026-12-23: one status line per feed row, the party-line fix with per-party counts, mobile order, bill detail fixes, summary feedback removed. `npm test` and `qa:web` (8 of 8) passed; the review pass and `qa:sheets` were not run.
 
 ### Sharing (the growth plan)
 
