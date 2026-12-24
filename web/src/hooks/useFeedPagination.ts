@@ -13,15 +13,6 @@ import {
   itemMatchesBillParam,
   parseBillQueryParam,
 } from '../utils/billDeepLink'
-import { parseChamberFilter, type ChamberFilter } from '../utils/chamberFilter'
-import {
-  applyAdvancedFeedParams,
-  compactAdvancedFilters,
-  emptyAdvancedFilters,
-  parseAdvancedFeedFilters,
-  type AdvancedFeedFilters,
-} from '../utils/feedAdvancedFilters'
-
 /** What to tell the reader about a `?bill=` link whose bill is not among the loaded rows. */
 export type LinkedBillNotice =
   | 'loading'
@@ -33,10 +24,6 @@ export type LinkedBillNotice =
   | 'unavailable'
   /** Shown, but its latest status could not be checked. */
   | 'unchecked'
-
-type FeedFilters = AdvancedFeedFilters & {
-  chamber: ChamberFilter | null
-}
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -52,38 +39,8 @@ function scrollRowIntoView(rowKey: string) {
   })
 }
 
-function deepLinkQueryKey(filters: FeedFilters, bill: string): string {
-  return [
-    filters.chamber ?? '',
-    filters.state ?? '',
-    filters.sponsorChamber ?? '',
-    filters.sponsor ?? '',
-    filters.sponsorQ,
-    filters.party ?? '',
-    filters.policy ?? '',
-    bill,
-  ].join('|')
-}
-
-function filtersEqual(a: FeedFilters, b: FeedFilters): boolean {
-  return (
-    a.chamber === b.chamber &&
-    a.state === b.state &&
-    a.sponsorChamber === b.sponsorChamber &&
-    a.sponsor === b.sponsor &&
-    a.sponsorQ === b.sponsorQ &&
-    a.party === b.party &&
-    a.policy === b.policy
-  )
-}
-
 export function useFeedPagination() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const advanced = parseAdvancedFeedFilters(searchParams)
-  const filters: FeedFilters = {
-    chamber: parseChamberFilter(searchParams.get('chamber')),
-    ...advanced,
-  }
   const billParam = searchParams.get('bill')
   const hasLegacyQuote = searchParams.has(LEGACY_QUOTE_QUERY_PARAM)
 
@@ -104,22 +61,13 @@ export function useFeedPagination() {
   const requestIdRef = useRef(0)
   const appendLockRef = useRef(false)
   const lastFeedModeRef = useRef<'replace' | 'append'>('replace')
-  /** True while a filter `replace` fetch is in flight. The deep-link effect can
-   *  run in the same commit as a filter change (still seeing the previous
-   *  `isInitialLoading === false`) and must not append/lookup until replace
-   *  settles — otherwise the replace fails its requestId check. */
+  /** True while a `replace` fetch is in flight. The deep-link effect can run in the same commit as a reload (still
+   *  seeing the previous `isInitialLoading === false`) and must wait for it. */
   const replaceInFlightRef = useRef(false)
   const deepLinkBillRef = useRef<string | null>(null)
   const deepLinkPendingRef = useRef(false)
-  /** Filters+bill tuple currently being searched or already resolved for deep link. */
-  const deepLinkQueryRef = useRef<string | null>(null)
-  const filtersRef = useRef(filters)
-  filtersRef.current = filters
   const expandedRowKeyRef = useRef<string | null>(expandedRowKey)
   expandedRowKeyRef.current = expandedRowKey
-  const loadedFilterRef = useRef<FeedFilters | undefined>(undefined)
-
-  const pageSize = FEED_PAGE_SIZE
 
   const setExpandedKey = useCallback((key: string | null) => {
     expandedRowKeyRef.current = key
@@ -129,7 +77,6 @@ export function useFeedPagination() {
   const clearDeepLinkState = useCallback(() => {
     deepLinkPendingRef.current = false
     deepLinkBillRef.current = null
-    deepLinkQueryRef.current = null
   }, [])
 
   const replaceSearchParams = useCallback(
@@ -152,7 +99,7 @@ export function useFeedPagination() {
   }, [hasLegacyQuote, replaceSearchParams])
 
   const loadFeedPage = useCallback(
-    async (offset: number, mode: 'replace' | 'append', nextFilters: FeedFilters) => {
+    async (offset: number, mode: 'replace' | 'append') => {
       if (mode === 'append') {
         if (appendLockRef.current) return
         appendLockRef.current = true
@@ -174,13 +121,7 @@ export function useFeedPagination() {
       }
 
       try {
-        const { chamber, ...advanced } = nextFilters
-        const page: FeedPageResponse = await fetchFeed({
-          limit: pageSize,
-          offset,
-          ...(chamber ? { chamber } : {}),
-          ...compactAdvancedFilters(advanced),
-        })
+        const page: FeedPageResponse = await fetchFeed({ limit: FEED_PAGE_SIZE, offset })
         if (requestId !== requestIdRef.current) return
 
         setTotal(page.total)
@@ -221,7 +162,7 @@ export function useFeedPagination() {
         }
       }
     },
-    [pageSize],
+    [],
   )
 
   const loadLinkedBill = useCallback(
@@ -265,59 +206,14 @@ export function useFeedPagination() {
     setRetryKey((k) => k + 1)
   }, [clearDeepLinkState, replaceSearchParams, setExpandedKey])
 
-  const filterDepsKey = deepLinkQueryKey(filters, '')
-
-  // Reset expansion on filter change; keep rows visible while the replacement
-  // page is in flight (skeleton only for true first load / empty list).
   useEffect(() => {
-    const prev = loadedFilterRef.current
-    if (prev !== undefined && !filtersEqual(prev, filters)) {
-      setExpandedKey(null)
-      setLinkedItem(null)
-      setFeedError(null)
-    }
-    loadedFilterRef.current = filters
-    void loadFeedPage(0, 'replace', filters)
-    // filterDepsKey captures all filter fields used by filtersEqual / fetch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filters object is rebuilt each render
-  }, [retryKey, loadFeedPage, filterDepsKey, setExpandedKey])
+    void loadFeedPage(0, 'replace')
+  }, [retryKey, loadFeedPage])
 
   const loadMore = useCallback(() => {
     if (!hasMore || isLoadingMore || isInitialLoading) return
-    void loadFeedPage(nextOffset, 'append', filtersRef.current)
+    void loadFeedPage(nextOffset, 'append')
   }, [hasMore, isLoadingMore, isInitialLoading, loadFeedPage, nextOffset])
-
-  const patchAdvancedFilters = useCallback(
-    (patch: Partial<AdvancedFeedFilters>) => {
-      setExpandedKey(null)
-      setLinkedBillNotice(null)
-      clearDeepLinkState()
-      replaceSearchParams((params) => {
-        const current = parseAdvancedFeedFilters(params)
-        applyAdvancedFeedParams(params, { ...current, ...patch })
-        clearBillDeepLinkParams(params)
-      })
-    },
-    [clearDeepLinkState, replaceSearchParams, setExpandedKey],
-  )
-
-  const setChamberFilter = useCallback(
-    (next: ChamberFilter | null) => {
-      setExpandedKey(null)
-      setLinkedBillNotice(null)
-      clearDeepLinkState()
-      replaceSearchParams((params) => {
-        if (next) params.set('chamber', next)
-        else params.delete('chamber')
-        clearBillDeepLinkParams(params)
-      })
-    },
-    [clearDeepLinkState, replaceSearchParams, setExpandedKey],
-  )
-
-  const clearAdvancedFilters = useCallback(() => {
-    patchAdvancedFilters(emptyAdvancedFilters())
-  }, [patchAdvancedFilters])
 
   const toggleRow = useCallback(
     (item: FeedItem) => {
@@ -336,7 +232,6 @@ export function useFeedPagination() {
       } else {
         deepLinkPendingRef.current = false
         deepLinkBillRef.current = bill
-        deepLinkQueryRef.current = deepLinkQueryKey(filtersRef.current, bill)
         replaceSearchParams((params) => {
           params.set('bill', bill)
         })
@@ -373,22 +268,19 @@ export function useFeedPagination() {
     })
   }, [clearDeepLinkState, replaceSearchParams])
 
-  // Start (or restart) deep-link search when ?bill= and/or filter params change together.
+  // Start looking for the linked bill when ?bill= changes.
   useEffect(() => {
     if (!billParam) {
       clearDeepLinkState()
       setLinkedBillNotice(null)
       return
     }
-    const queryKey = deepLinkQueryKey(filters, billParam)
-    if (deepLinkQueryRef.current === queryKey) return
-    deepLinkQueryRef.current = queryKey
+    if (deepLinkBillRef.current === billParam) return
     deepLinkBillRef.current = billParam
     deepLinkPendingRef.current = true
     setLinkedBillNotice(null)
     setLinkedItem(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filterDepsKey covers filter identity
-  }, [billParam, filterDepsKey, clearDeepLinkState])
+  }, [billParam, clearDeepLinkState])
 
   // Deep-link: once the first page is in, open the bill there, or load it by id.
   useEffect(() => {
@@ -411,18 +303,7 @@ export function useFeedPagination() {
     })
   }, [billParam, items, isInitialLoading, isLoadingMore, loadLinkedBill, setExpandedKey])
 
-  const advancedFilters: AdvancedFeedFilters = {
-    state: filters.state,
-    sponsorChamber: filters.sponsorChamber,
-    sponsor: filters.sponsor,
-    sponsorQ: filters.sponsorQ,
-    party: filters.party,
-    policy: filters.policy,
-  }
-
   return {
-    chamber: filters.chamber,
-    advancedFilters,
     // The linked bill keeps its place on top if a later page also has it.
     items: linkedItem ? items.filter((item) => feedRowKey(item) !== feedRowKey(linkedItem)) : items,
     linkedItem,
@@ -439,9 +320,6 @@ export function useFeedPagination() {
     lastFeedModeRef,
     reloadFeed,
     loadMore,
-    setChamberFilter,
-    patchAdvancedFilters,
-    clearAdvancedFilters,
     toggleRow,
     openBill,
     dismissLinkedBillNotice,

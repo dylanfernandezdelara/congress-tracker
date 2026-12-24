@@ -11,12 +11,13 @@ import type {
   TightnessDot,
 } from '../api/types'
 import { BillSearchResults } from '../components/BillSearchResults'
-import { ChamberFilterControl } from '../components/ChamberFilterControl'
 import { FederalControlCompact } from '../components/FederalControlCompact'
-import { FeedAdvancedFilters } from '../components/FeedAdvancedFilters'
 import { FeedRow } from '../components/FeedRow'
+import { FeedScope } from '../components/FeedScope'
 import { FeedSearchInput } from '../components/FeedSearchInput'
 import { FloorStatusChip } from '../components/FloorStatusChip'
+import { FollowingEmpty } from '../components/FollowingEmpty'
+import { FollowPicker } from '../components/FollowPicker'
 import { LeftSidebar } from '../components/LeftSidebar'
 import { LinkedBillNotice } from '../components/LinkedBillNotice'
 import { MemberProfileProvider } from '../components/MemberProfileProvider'
@@ -31,17 +32,12 @@ import { copyAlignGridParam } from '../hooks/useAlignGrid'
 import { useAsyncData } from '../hooks/useAsyncData'
 import { useBillSearch } from '../hooks/useBillSearch'
 import { useFeedPagination } from '../hooks/useFeedPagination'
+import { isFollowed, useFollows } from '../hooks/useFollows'
 import { useMediaQuery } from '../hooks/useMediaQuery'
-import { useMemberProfile } from '../hooks/useMemberProfile'
 import { useStatsData } from '../hooks/useStatsData'
 import { feedRowKey } from '../utils/billDeepLink'
 import { getFeedRowStatus } from '../utils/feedRowStatus'
 import { tightnessDotKey } from '../utils/tightnessLabels'
-import {
-  advancedFilterCount,
-  advancedFilterSummary,
-  type AdvancedFeedFilters,
-} from '../utils/feedAdvancedFilters'
 import { timelineFloorChrome } from '../utils/feedQuiet'
 
 const DESKTOP_RAIL_QUERY = '(min-width: 1024px)'
@@ -56,26 +52,11 @@ function FeedSkeleton() {
   )
 }
 
-function emptyFeedCopy(
-  chamber: 'House' | 'Senate' | null,
-  advanced: AdvancedFeedFilters,
-  sponsorName?: string | null,
-): string {
-  const sponsorBits = advancedFilterSummary(advanced, sponsorName)
-  const chamberScope = chamber ? `${chamber} ` : ''
-  if (sponsorBits.length > 0) {
-    return `No ${chamberScope}passage votes matching ${sponsorBits.join(' · ')} in the last ${VOTE_LOOKBACK_DAYS} days.`
-  }
-  return `No ${chamberScope}passage votes in the last ${VOTE_LOOKBACK_DAYS} days.`
-}
-
 export default function Home() {
   const search = useBillSearch()
   const isDesktop = useMediaQuery(DESKTOP_RAIL_QUERY)
   const {
-    chamber,
-    advancedFilters,
-    items,
+    items: loadedItems,
     total,
     hasMore,
     feedError,
@@ -88,16 +69,19 @@ export default function Home() {
     lastFeedModeRef,
     reloadFeed,
     loadMore,
-    setChamberFilter,
-    patchAdvancedFilters,
-    clearAdvancedFilters,
     toggleRow,
     openBill,
     dismissLinkedBillNotice,
     retryLinkedBill,
   } = useFeedPagination()
-  const { profile: sponsorProfile } = useMemberProfile(advancedFilters.sponsor)
-  const sponsorName = sponsorProfile?.name ?? null
+  const follows = useFollows()
+  const [choosing, setChoosing] = useState(false)
+  // Follows never leave the browser, so the Following feed is the whole feed (at most 50 bills), filtered here.
+  const items = follows.only ? loadedItems.filter((item) => isFollowed(item, follows)) : loadedItems
+  const readingRest = follows.only && hasMore && !feedError
+  useEffect(() => {
+    if (readingRest && !isInitialLoading && !isLoadingMore) loadMore()
+  }, [readingRest, isInitialLoading, isLoadingMore, loadMore])
 
   const [railRetryKey, setRailRetryKey] = useState(0)
   const { reload: reloadStats, session, tightness, defectors, portfolios } = useStatsData({
@@ -152,8 +136,9 @@ export default function Home() {
     mapError: () => "Couldn't load confirmations.",
   })
 
+  const count = follows.only ? items.length : total
   const showFeed = items.length > 0
-  const showSkeleton = isInitialLoading && items.length === 0
+  const showSkeleton = items.length === 0 && (isInitialLoading || readingRest)
   const listRefreshing = isInitialLoading && items.length > 0
   const inFlight = isInitialLoading || isLoadingMore
   const recentLawsLoading = !feedSettled || recentLaws.isLoading
@@ -220,24 +205,12 @@ export default function Home() {
     />
   )
 
-  const emptyCopy = emptyFeedCopy(chamber, advancedFilters, sponsorName)
-
-  const advancedCount = advancedFilterCount(advancedFilters)
-
-  const countSuffix = [
-    chamber ? chamber : null,
-    ...advancedFilterSummary(advancedFilters, sponsorName),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
   const floorChrome = timelineFloorChrome({
-    items,
-    chamber,
+    items: loadedItems,
+    chamber: null,
     houseLast: session.data?.house.date_range.last,
     senateLast: session.data?.senate.date_range.last,
     confirmationVoteDates: (recentConfirmations.data?.confirmations ?? []).map((item) => item.vote_date),
-    through: advancedCount > 0 ? 'page' : 'session',
   })
 
   const linkedBill = parseBillQueryParam(searchParams.get('bill'))
@@ -252,8 +225,8 @@ export default function Home() {
 
   // Decided vs proposed: votes, laws and other floor action lead; bills that were only
   // introduced (most with no summary yet) fold into one group so they don't bury them.
-  // With a filter the reader asked for these bills, so nothing is folded.
-  const groupIntroductions = advancedCount === 0
+  // In the Following feed the reader asked for these bills, so nothing is folded.
+  const groupIntroductions = !follows.only
   const decidedItems = groupIntroductions
     ? items.filter((item) => getFeedRowStatus(item).kind !== 'introduced')
     : items
@@ -303,7 +276,7 @@ export default function Home() {
           <BillSearchResults
             search={search}
             openBill={linkedBill}
-            openItem={[linkedItem, ...items].find((item) => item && feedRowKey(item) === expandedRowKey) ?? null}
+            openItem={[linkedItem, ...loadedItems].find((item) => item && feedRowKey(item) === expandedRowKey) ?? null}
             notice={notice}
             onToggle={toggleRow}
           />
@@ -313,20 +286,7 @@ export default function Home() {
           What Congress voted on and passed in the last {VOTE_LOOKBACK_DAYS} days, in plain English, and how
           each party voted.
         </p>
-        <div className="home-feed-toolbar">
-          <FeedAdvancedFilters
-            filters={advancedFilters}
-            sponsorName={sponsorName}
-            onChange={patchAdvancedFilters}
-            onClear={clearAdvancedFilters}
-            renderToolbar={(actions) => (
-              <div className="home-feed-toolbar-primary">
-                <ChamberFilterControl value={chamber} onChange={setChamberFilter} />
-                {actions}
-              </div>
-            )}
-          />
-        </div>
+        <FeedScope onChoose={() => setChoosing(true)} />
 
         {notice}
 
@@ -349,24 +309,14 @@ export default function Home() {
         ) : null}
 
         {!showSkeleton && !feedError && !showFeed && !inFlight ? (
-          <div className="home-feed-empty">
-            <FloorStatusChip house={floorChrome.house} senate={floorChrome.senate} />
-            <p className="text-ui font-normal text-faint">{emptyCopy}</p>
-            {chamber ? (
-              <button
-                type="button"
-                className="ghost-button"
-                onClick={() => setChamberFilter(null)}
-              >
-                Show all chambers
-              </button>
-            ) : null}
-            {advancedCount > 0 ? (
-              <button type="button" className="ghost-button" onClick={clearAdvancedFilters}>
-                Clear filters
-              </button>
-            ) : null}
-          </div>
+          follows.only && loadedItems.length > 0 ? (
+            <FollowingEmpty follows={follows} onChoose={() => setChoosing(true)} />
+          ) : (
+            <div className="home-feed-empty">
+              <FloorStatusChip house={floorChrome.house} senate={floorChrome.senate} />
+              <p className="text-ui font-normal text-faint">No passage votes in the last {VOTE_LOOKBACK_DAYS} days.</p>
+            </div>
+          )
         ) : null}
 
         {showFeed ? (
@@ -375,9 +325,8 @@ export default function Home() {
               {/* The feed is the page; the heading is for screen readers and outline only. */}
               <h2 className="sr-only">Chronological timeline</h2>
               <p className="home-feed-count">
-                {total} {total === 1 ? 'bill' : 'bills'}
+                {count} {count === 1 ? 'bill' : 'bills'}{follows.only ? ' you follow' : ''}
                 {floorChrome.throughLabel ? ` · through ${floorChrome.throughLabel}` : ''}
-                {countSuffix ? ` · ${countSuffix}` : ''}
               </p>
               <FloorStatusChip house={floorChrome.house} senate={floorChrome.senate} />
             </div>
@@ -428,7 +377,7 @@ export default function Home() {
               </p>
             ) : null}
 
-            {hasMore || isLoadingMore ? (
+            {!follows.only && (hasMore || isLoadingMore) ? (
               <nav className="feed-pagination" aria-label="Feed pages">
                 <button
                   type="button"
@@ -486,6 +435,8 @@ export default function Home() {
           <div className="home-rail-stack">{legislativeContext}</div>
         </aside>
       ) : null}
+
+      {choosing ? <FollowPicker onClose={() => setChoosing(false)} /> : null}
 
       <TightnessDefectorSheet
         open={selectedDot != null}
