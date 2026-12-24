@@ -66,7 +66,7 @@ export interface SummaryQueueMonitor {
   oldest_queued_at: string | null;
   /** When the newest stored summary was written. */
   last_written_at: string | null;
-  /** Jobs whose last failure was the account or configuration, not the bill (spent key, invalid model id). */
+  /** Queued jobs that failed in the last hours on the account or configuration, not the bill (no credits, bad model id). */
   blocked_by_config: number;
   stalled: boolean;
 }

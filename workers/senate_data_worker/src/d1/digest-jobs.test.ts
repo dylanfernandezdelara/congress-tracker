@@ -14,6 +14,7 @@ import {
   countQueuedJobs,
   selectBackfillSiteBills,
   enqueueDigestJobs,
+  getSummaryQueueHealth,
   markAttempt,
   insertDigestStubs,
   markJobsBatched,
@@ -44,6 +45,22 @@ describe("digest jobs", () => {
   });
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("counts account errors while they are fresh, never parked jobs, and tells live jobs from backfill", async () => {
+    const now = new Date("2026-09-26T12:00:00.000Z");
+    const old = "2026-09-20T00:00:00.000Z";
+    await enqueueDigestJobs(db, [hr(1), hr(2), hr(3)], "rewrite", T0);
+    await enqueueDigestJobs(db, [hr(4)], "new", old, "backfill");
+    await settleJob(db, hr(1), "queued", { error: "OpenRouter account: more credits", nowIso: T1 });
+    await settleJob(db, hr(2), "queued", { error: "OpenRouter account: more credits", nowIso: "2026-09-26T01:00:00.000Z" });
+    await settleJob(db, hr(3), "queued", { error: "parked after 3 failed attempts (last: x is not a valid model ID)", nowIso: T1 });
+
+    expect(await getSummaryQueueHealth(db, now)).toMatchObject({ queued: 4, oldest_queued_at: old, blocked_by_config: 1, stalled: true });
+    await settleJob(db, hr(1), "done", { nowIso: T1 });
+    sql(`INSERT INTO bill_digests (congress, bill_type, number, title, digest_json, created_at, updated_at)
+         VALUES (119, 'HR', 9, 't', '{"generator":{"generated_at":"${T1}"}}', '${T1}', '${T1}');`);
+    expect(await getSummaryQueueHealth(db, now)).toMatchObject({ queued: 3, blocked_by_config: 0, stalled: false });
+  });
 
   it("queues bills once, and never lowers a tier", async () => {
     await enqueueDigestJobs(db, [hr(1), hr(2)], "rewrite", T0);

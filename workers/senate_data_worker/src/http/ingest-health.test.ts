@@ -742,7 +742,7 @@ describe("buildIngestMonitorPayload summary queue", () => {
       lastSkipped: null,
     });
     expect(payload.status).not.toBe("ok");
-    expect(payload.message).toContain("Summaries stalled: 572 queued since 2026-10-23, none written since 2026-11-10.");
+    expect(payload.message).toContain("Summaries stalled: 572 queued, the oldest since 2026-10-23; last one written 2026-11-10.");
     expect(payload.summary_queue?.stalled).toBe(true);
   });
 });
