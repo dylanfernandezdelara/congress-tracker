@@ -1,29 +1,24 @@
 /**
- * The two system prompts under test. Each model is run with each one; the user message is the same for both
- * (the site's metadata for the bill, then its full text). The output shape is shared so readers compare writing,
- * not layout.
+ * The two system prompts under test (round 2: a headline and 3 to 5 short bullets). Each model is run with each one;
+ * the user message is the same for both (the site's metadata for the bill, then its full text). Round 1's prompts
+ * asked for 120-200 words of prose, which Dylan rejected as far too long; they are in this file's git history.
  */
-const SHAPE = `Write a headline on the first line, with no label or markdown. Leave a blank line, then write the body: short paragraphs of plain prose, with a few "- " bullets if they help. No subheadings. About 120–200 words; go longer only for a huge bill that covers many subjects.`
-
-const GUARDRAILS = `Use only what the bill text and the details above it say. Never change or invent a number, date or name. Describe; never judge.`
-
 export const PROMPTS = {
-  P1: `Explain this bill to someone who has never heard of it. Explain it extremely bottoms up, in a simple way that is easy to understand. They should finish it feeling: wow, I really get it.
+  P1: `Explain this bill to someone who has never heard of it, so simply that anyone could read it and get the gist. Explain it bottoms up. They should finish it feeling: wow, I really get it.
 
-${GUARDRAILS}
+Write a headline of at most 10 words on the first line, with no label or markdown. Leave a blank line, then write 3 to 5 bullets, each starting with "- ". Each bullet is one short sentence in everyday words, at most 20 words. Write nothing else: no introduction, no closing line, no subheadings. Even a huge bill gets at most 5 bullets, so pick what matters most to ordinary people.
 
-${SHAPE}`,
+Use only what the bill text and the details above it say. Never change or invent a number, date or name. Describe; never judge.`,
 
-  P2: `Explain this bill in plain English to someone who has never heard of it, building up from the basics so that each sentence makes the next one easy.
+  P2: `Explain this bill to someone who has never heard of it, so simply that anyone could read it and get the gist. Build up from the basics so each bullet makes the next one easy.
 
-Go in this order, skipping any step the bill gives you nothing for:
-1. What is true today, as far as the bill shows it.
-2. What this bill changes.
-3. Who it touches.
-4. How much money, and when it takes effect.
-5. Anything important buried deep in the text that a reader would want to know.
+Write a headline of at most 10 words on the first line, with no label or markdown. Leave a blank line, then write 3 to 5 bullets, each starting with "- ", in this order, skipping any the bill gives you nothing for:
+- what the bill does, in one sentence
+- who it affects
+- the money and when it starts
+- the one thing buried in the text a reader would most want to know
+- where it stands now
+Each bullet is one short sentence in everyday words, at most 20 words. Write nothing else: no introduction, no closing line, no subheadings. Even a huge bill gets at most 5 bullets, so pick what matters most to ordinary people.
 
-${GUARDRAILS}
-
-${SHAPE}`,
+Use only what the bill text and the details above it say. Never change or invent a number, date or name. Describe; never judge.`,
 }

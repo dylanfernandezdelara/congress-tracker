@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { bills, MODELS, runDir } from './lib.mjs'
 import { PROMPTS } from './prompts.mjs'
 
-const CAP_USD = 3
+const CAP_USD = 1.8 // round 2's share of the $3 total; round 1 spent $1.19
 const MAX_TOKENS = 32_000 // reasoning counts against it; smaller caps gave empty replies in earlier evals
 const CONCURRENCY = 6
 const CHARS_PER_TOKEN = 4 // for the expected cost; the two long bills measure about 5 with a GPT tokenizer
@@ -147,6 +147,7 @@ async function worker(queue) {
     spent += entry.cost
   }
 }
+if (!stub) writeFileSync(join(runDir, 'prompts.json'), JSON.stringify(PROMPTS, null, 2))
 const queue = [...todo]
 await Promise.all(Array.from({ length: CONCURRENCY }, () => worker(queue)))
 console.log(`\nSpent ${usd(spent)} of ${usd(CAP_USD)}. ${failures} failed or empty.`)

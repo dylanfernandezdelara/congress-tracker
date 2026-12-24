@@ -7,7 +7,7 @@
  */
 import { randomInt } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { bills, here, loadOutputs, parseSummary, runDir } from './lib.mjs'
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -51,7 +51,7 @@ for (const [role, name] of [['taste', 'blind'], ['omnibus', 'blind-omnibus']]) {
   const html = readFileSync(join(here, 'blind-template.html'), 'utf8')
     .replace('{{BILL}}', () => `<a href="${bill.url}">${esc(`${cite}, ${info.title}`)}</a>`)
     .replace('{{CARDS}}', () => cards)
-    .replaceAll('{{STORE}}', `rank-${bill.id}`)
+    .replaceAll('{{STORE}}', `rank-${basename(runDir)}-${bill.id}`)
   if (/muse|haiku|gemini|claude|anthropic|google|\bmeta\/|\bP[12]\b/i.test(html)) throw new Error(`${name}.html names a model or prompt`)
   writeFileSync(join(runDir, `${name}.html`), html)
   console.log(`${name}.html: ${Object.keys(key).length} summaries of ${cite}`)

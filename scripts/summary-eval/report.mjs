@@ -3,11 +3,12 @@
  * Summary eval, step 5: the measured tables, one per measure. Costs and tokens come from the saved outputs; the
  * fact columns come from verdicts.json, which a person fills in after reading audit.md against the source:
  *   { "<bill>__<model>__<prompt>": { "wrong": [".."], "notInSource": [".."], "supported": 3,
- *       "sponsor": "right|wrong|absent", "effective": "right|wrong|absent|none to state", "buried": [1, 4] } }
- * `buried` lists the answer-key facts told, by number. Writes tables.md, to paste into results.md.
+ *       "sponsor": "right|wrong|absent", "effective": "right|wrong|absent|none to state", "buried": [1, 4], "main": "yes|partly|no" } }
+ * `buried` lists the answer-key facts told, by number; `main` is whether bills.json's `main` point is in it. Writes tables.md, to paste into results.md.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { checkFormat } from './format.mjs'
 import { bills, here, loadOutputs, MODELS, parseSummary, runDir } from './lib.mjs'
 
 const outputs = loadOutputs()
@@ -25,6 +26,11 @@ const ordinary = bills.filter((b) => !['taste', 'omnibus'].includes(b.role)).map
 const omnibus = bills.find((b) => b.role === 'omnibus').id
 
 const tables = [
+  table('Shape', ['Model + prompt', 'Fully in shape', 'Violations', 'Mean words', 'Longest bullet', 'Longest headline'], combos.map((c) => {
+    const f = of(c).map((o) => checkFormat(o.content))
+    return [name(c), `${f.filter((x) => !x.violations.length).length} of ${f.length}`, f.reduce((n, x) => n + x.violations.length, 0), Math.round(mean(f.map((x) => x.words))), Math.max(...f.flatMap((x) => x.bulletWords)), Math.max(...f.map((x) => x.headlineWords))]
+  })),
+  table('Main point told', ['Model + prompt', 'Yes', 'Partly', 'No'], combos.map((c) => [name(c), ...['yes', 'partly', 'no'].map((v) => count(of(c), (r) => Number(r.main === v)))])),
   table('Facts', ['Model + prompt', 'Outputs', 'Wrong', 'Not in source', 'Sponsor right / wrong / absent', 'Effective date right / wrong / absent'], combos.map((c) => {
     const os = of(c)
     const tally = (field) => ['right', 'wrong', 'absent'].map((v) => count(os, (r) => Number(r[field] === v))).join(' / ')

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 export const here = dirname(fileURLToPath(import.meta.url))
 export const root = join(here, '..', '..')
 export const workerDir = join(root, 'workers', 'senate_data_worker')
-export const runDir = join(root, 'artifacts', 'summary-eval', process.env.EVAL_DATE ?? '2026-12-24')
+export const runDir = join(root, 'artifacts', 'summary-eval', process.env.EVAL_DATE ?? '2026-12-24-r2')
 export const bills = existsSync(join(here, 'bills.json')) ? JSON.parse(readFileSync(join(here, 'bills.json'), 'utf8')) : []
 
 export const MODELS = {

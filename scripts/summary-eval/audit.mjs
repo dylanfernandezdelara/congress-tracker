@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { here, loadOutputs, runDir } from './lib.mjs'
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty']
-const MONTH = '(?:January|February|March|April|May|June|July|August|September|October|November|December)'
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const MONTH = `(?:${MONTHS.join('|')})`
 const SCALE = { thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12 }
 const squash = (s) => s.replace(/[‐-―]/g, '-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
 
@@ -46,7 +47,14 @@ function sourceIndex(source) {
 }
 /** Position in the source, or -1. "$1.64 billion" matches 1,641,570,000 because it rounds to it. */
 function find(claim, source, lower, values) {
-  if (claim.literal) return lower.indexOf(claim.literal.toLowerCase())
+  if (claim.literal) {
+    const at = lower.indexOf(claim.literal.toLowerCase())
+    if (at >= 0 || claim.kind !== 'date') return at
+    // The metadata writes dates as 2026-12-18.
+    const [month, day, year] = claim.literal.replace(',', '').split(' ')
+    if (!year) return -1
+    return source.indexOf(`${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, '0')}-${day.padStart(2, '0')}`)
+  }
   if (values.has(claim.value)) return values.get(claim.value)
   if (claim.rounded) for (const [v, at] of values) if (Math.abs(v - claim.value) <= claim.value * 0.01) return at
   return -1
