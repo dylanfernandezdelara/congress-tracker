@@ -3,6 +3,7 @@ import { redactUrl } from "./http";
 import {
   assertSenateGovLisUrl,
   fetchSenateXmlViaBrowser,
+  resetSenateBrowserFetchBudget,
   type SenateBrowserBinding,
 } from "./senate-browser-xml";
 
@@ -21,14 +22,18 @@ type PlainFetchFailure = {
 };
 
 /**
- * Once Akamai 403 is observed in this isolate, skip further plain fetches and
+ * Once Akamai 403 is observed in this run, skip further plain fetches and
  * go straight to Browser Rendering (member-votes catch-up can hit many rolls).
  */
-let plainFetchBlockedThisIsolate = false;
+let plainFetchBlockedThisRun = false;
 
-/** Test helper: reset the isolate latch between cases. */
-export function resetSenatePlainFetchLatchForTests(): void {
-  plainFetchBlockedThisIsolate = false;
+/**
+ * Call when a run that reads senate.gov starts. A warm isolate serves many runs, so without this the browser budget
+ * adds up across days until every Senate fetch fails with "budget exhausted" and only a new isolate clears it.
+ */
+export function startSenateFetchRun(): void {
+  plainFetchBlockedThisRun = false;
+  resetSenateBrowserFetchBudget();
 }
 
 function senateRequestHeaders(): HeadersInit {
@@ -100,7 +105,7 @@ export async function fetchSenateLegislativeText(
 
   let lastFailure: PlainFetchFailure | null = null;
   const maxAttempts = options.browser ? 1 : SENATE_FETCH_MAX_ATTEMPTS;
-  const skipPlainFetch = Boolean(options.browser) && plainFetchBlockedThisIsolate;
+  const skipPlainFetch = Boolean(options.browser) && plainFetchBlockedThisRun;
 
   if (!skipPlainFetch) {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -123,7 +128,7 @@ export async function fetchSenateLegislativeText(
           httpStatus: res.status,
         };
         if (res.status === 403 && options.browser) {
-          plainFetchBlockedThisIsolate = true;
+          plainFetchBlockedThisRun = true;
         }
         if (!isRetryableSenateStatus(res.status) || attempt === maxAttempts - 1) {
           break;

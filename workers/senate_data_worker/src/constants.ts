@@ -164,7 +164,7 @@ export const PROCESS_REHYDRATE_DAYS = 7;
 export const MEMBER_VOTES_MAX_ROLLS_PER_RUN = 150;
 
 /**
- * Max Senate.gov Browser Rendering fetches per Worker isolate/invocation.
+ * Max Senate.gov Browser Rendering fetches per run (vote ingest and member votes each start one).
  * Caps catch-up member-votes days when Akamai 403 forces BR for every roll.
  * Menu ingest needs at most one; leave headroom for member rolls.
  */

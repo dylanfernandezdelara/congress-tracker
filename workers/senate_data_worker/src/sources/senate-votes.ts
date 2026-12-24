@@ -10,7 +10,7 @@ import { voteKey } from "../vote-key";
 import { parseSenateIssue } from "./bill-ref";
 import { isConfirmationVote } from "./confirmation";
 import { parseSenateNominationIssue } from "./nomination-ref";
-import { fetchSenateLegislativeText } from "./senate-fetch";
+import { fetchSenateLegislativeText, startSenateFetchRun } from "./senate-fetch";
 import { getTag } from "./senate-xml";
 import { isPassageVote } from "./passage";
 import { createVoteDateWatermarks, type VoteDateWatermarks } from "./vote-date-watermarks";
@@ -190,6 +190,17 @@ async function fetchSenateVoteMenuXml(
     return { xml, warnings: [] };
   } catch (err: unknown) {
     return serveSenateVoteMenuFromCache(env, congress, session, err);
+  }
+}
+
+/** Whether senate.gov can be read right now (not the D1 copy). A good read also refreshes that copy. */
+export async function canReadLiveSenateVoteMenu(env: Env): Promise<boolean> {
+  startSenateFetchRun();
+  try {
+    const { warnings } = await fetchSenateVoteMenuXml(env, congressNumber(env), sessionNumber(env));
+    return warnings.length === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -378,6 +389,7 @@ export async function ingestSenatePassageVotes(
 ): Promise<SenateIngestVotesResult> {
   const congress = congressNumber(env);
   const session = sessionNumber(env);
+  startSenateFetchRun();
   const { xml, warnings } = await fetchSenateVoteMenuXml(env, congress, session);
   const parsed = parseSenateVoteMenuXml(xml, congress, session);
   const watermarks = createVoteDateWatermarks();

@@ -9,6 +9,7 @@ import { scheduleZoneEdgeCachePurge } from "./http/cache-purge";
 import { handleFetch } from "./http/router";
 import { runExecutivePostsPipeline } from "./pipeline/run-executive-posts";
 import { runFeedWithMemberVotes } from "./pipeline/run-feed-with-member-votes";
+import { retryMissedSenateIngest } from "./pipeline/retry-senate-ingest";
 import { runSummarySweep } from "./pipeline/run-summary-sweep";
 import { runEvalTick } from "./eval/run-eval";
 import {
@@ -62,6 +63,17 @@ export default {
                 error: message,
               }),
             );
+          })
+          .then(() => withPipelineLease(env.DB, () => retryMissedSenateIngest(env)))
+          .then((ran) => {
+            if (!ran) return;
+            console.log(JSON.stringify({ event: "senate_ingest_retry_complete", scheduledTime: controller.scheduledTime }));
+            scheduleZoneEdgeCachePurge(env, ctx);
+          })
+          .catch((err: unknown) => {
+            // Busy or failed: the next hour tries again.
+            const message = err instanceof Error ? err.message : String(err);
+            console.warn(JSON.stringify({ event: "senate_ingest_retry_failed", scheduledTime: controller.scheduledTime, error: message }));
           }),
       );
       return;

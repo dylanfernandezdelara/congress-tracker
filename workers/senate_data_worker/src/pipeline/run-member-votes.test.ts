@@ -17,7 +17,9 @@ const {
   applyRollToMemberSessionStats,
   reconcileMemberSessionStats,
   refreshMemberSessionStatsForBioguides,
+  hasUnresolvedSenators,
 } = vi.hoisted(() => ({
+  hasUnresolvedSenators: vi.fn(async () => false),
   selectPassageRollCalls: vi.fn(),
   selectConfirmationRollCalls: vi.fn(
     async (): Promise<
@@ -56,6 +58,7 @@ vi.mock("../d1/member-votes", () => ({
 vi.mock("../d1/members", () => ({
   upsertMembersBatch,
   hasRealMemberRoster: vi.fn(async () => true),
+  hasUnresolvedSenators,
   buildSenateBioguideLookup: vi.fn(async () => new Map()),
 }));
 vi.mock("../d1/votes", () => ({ getVoteRollMeta }));
@@ -78,6 +81,7 @@ vi.mock("../sources/house-member-votes", () => ({ fetchHouseMemberVotes }));
 vi.mock("../sources/senate-member-votes", () => ({ fetchSenateMemberVotes }));
 
 import { runMemberVotesPipeline } from "./run-member-votes";
+import { runMembersRosterPipeline } from "./run-members-roster";
 import { MEMBER_VOTES_MAX_ROLLS_PER_RUN } from "../constants";
 
 const env = { DB: {}, CONGRESS: "119", SESSION: "2" } as any;
@@ -253,6 +257,22 @@ describe("runMemberVotesPipeline", () => {
       deleteMemberVotesForRoll.mock.invocationCallOrder[0]!
     );
     expect(result.rollsProcessed).toBe(1);
+  });
+
+  it("syncs the roster when a senator voted under a placeholder id, and not otherwise", async () => {
+    selectPassageRollCalls.mockResolvedValue([]);
+    const withKey = { ...env, CONGRESS_API_KEY: "k" };
+    await runMemberVotesPipeline(withKey);
+    expect(runMembersRosterPipeline).not.toHaveBeenCalled();
+
+    hasUnresolvedSenators.mockResolvedValueOnce(true);
+    await runMemberVotesPipeline(withKey);
+    expect(runMembersRosterPipeline).toHaveBeenCalledTimes(1);
+
+    // A failed sync does not stop the votes.
+    hasUnresolvedSenators.mockResolvedValueOnce(true);
+    vi.mocked(runMembersRosterPipeline).mockRejectedValueOnce(new Error("HTTP 500"));
+    await expect(runMemberVotesPipeline(withKey)).resolves.toMatchObject({ rollsProcessed: 0 });
   });
 
   it("does not delete LIS rows when the re-fetch fails", async () => {

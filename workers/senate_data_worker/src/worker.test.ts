@@ -4,6 +4,8 @@ vi.mock("./pipeline/run-feed-with-member-votes", () => ({
   runFeedWithMemberVotes: vi.fn(),
 }));
 
+vi.mock("./pipeline/retry-senate-ingest", () => ({ retryMissedSenateIngest: vi.fn(async () => false) }));
+
 vi.mock("./pipeline/run-executive-posts", () => ({
   runExecutivePostsPipeline: vi.fn(),
 }));
@@ -42,6 +44,7 @@ import {
   PIPELINE_LEASE_TTL_MS,
 } from "./constants";
 import { runExecutivePostsPipeline } from "./pipeline/run-executive-posts";
+import { retryMissedSenateIngest } from "./pipeline/retry-senate-ingest";
 import { runSummarySweep } from "./pipeline/run-summary-sweep";
 import { runFeedWithMemberVotes } from "./pipeline/run-feed-with-member-votes";
 import handler from "./worker";
@@ -245,6 +248,7 @@ describe("worker", () => {
 
     expect(EXECUTIVE_POSTS_CRON_UTC).toBe("20 * * * *");
     expect(runExecutivePostsPipeline).toHaveBeenCalled();
+    expect(retryMissedSenateIngest).toHaveBeenCalledTimes(1);
     expect(runSummarySweep).not.toHaveBeenCalled();
     expect(runFeedWithMemberVotes).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledWith(

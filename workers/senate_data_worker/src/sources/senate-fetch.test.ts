@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchSenateLegislativeText, resetSenatePlainFetchLatchForTests } from "./senate-fetch";
-import {
-  resetSenateBrowserFetchBudgetForTests,
-  type SenateBrowserBinding,
-} from "./senate-browser-xml";
+import { fetchSenateLegislativeText, startSenateFetchRun } from "./senate-fetch";
+import { SENATE_BROWSER_FETCHES_MAX_PER_RUN } from "../constants";
+import { type SenateBrowserBinding } from "./senate-browser-xml";
 
 const MENU_URL =
   "https://www.senate.gov/legislative/LIS/roll_call_lists/vote_menu_119_2.xml";
@@ -17,8 +15,7 @@ function okBrowser(result = `<?xml version="1.0"?><vote_summary><congress>119</c
 describe("fetchSenateLegislativeText", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
-    resetSenatePlainFetchLatchForTests();
-    resetSenateBrowserFetchBudgetForTests();
+    startSenateFetchRun();
   });
 
   afterEach(() => {
@@ -60,6 +57,18 @@ describe("fetchSenateLegislativeText", () => {
     await expect(fetchSenateLegislativeText(MENU_URL)).rejects.toThrow("HTTP 403");
 
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts each run with a full browser budget and one plain try, however long the isolate lives", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response("", { status: 403, statusText: "Forbidden" }));
+    const browser = okBrowser();
+    for (let i = 0; i < SENATE_BROWSER_FETCHES_MAX_PER_RUN; i += 1) await fetchSenateLegislativeText(MENU_URL, { browser });
+    await expect(fetchSenateLegislativeText(MENU_URL, { browser })).rejects.toThrow("budget exhausted");
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    startSenateFetchRun();
+    await expect(fetchSenateLegislativeText(MENU_URL, { browser })).resolves.toContain("<vote_summary>");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it("skips plain-fetch retries and uses Browser Rendering on first 403 when bound", async () => {

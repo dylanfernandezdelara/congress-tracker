@@ -134,7 +134,14 @@ normal feed cron. No GitHub Actions job is required.
 If Browser Rendering is unavailable or fails, the feed cron falls back to the
 D1 `senate_vote_menu_cache_*` blob and records `chamber_warnings`, which marks
 ingest **`degraded`** (cache-fallback) or **`failed`** when the cache is
-nearing/past the 7-day expiry.
+nearing/past the 7-day expiry. The hourly `:20` cron then checks the menu once an
+hour and runs the feed again as soon as senate.gov can be read
+(`senate_ingest_retry_complete`). Per-roll member votes use the same fetch path.
+Each run gets its own browser budget (`SENATE_BROWSER_FETCHES_MAX_PER_RUN`).
+
+A newly seated senator votes under a `LIS:` placeholder id until the roster knows
+them; the member-votes run syncs the roster when it finds one. Until that sync
+works, every roll with a placeholder is fetched again on every run.
 
 **Manual break-glass** (Cursor Cloud, laptop) when you need an immediate
 refresh outside cron:
