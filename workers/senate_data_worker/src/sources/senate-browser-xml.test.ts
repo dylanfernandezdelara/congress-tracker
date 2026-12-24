@@ -3,7 +3,7 @@ import {
   assertSenateGovLisUrl,
   extractSenateXmlFromBrowserContent,
   fetchSenateXmlViaBrowser,
-  resetSenateBrowserFetchBudgetForTests,
+  resetSenateBrowserFetchBudget,
   type SenateBrowserBinding,
 } from "./senate-browser-xml";
 
@@ -79,7 +79,7 @@ describe("extractSenateXmlFromBrowserContent", () => {
 
 describe("fetchSenateXmlViaBrowser", () => {
   beforeEach(() => {
-    resetSenateBrowserFetchBudgetForTests();
+    resetSenateBrowserFetchBudget();
   });
 
   it("calls quickAction content and extracts XML", async () => {

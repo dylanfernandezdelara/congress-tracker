@@ -9,6 +9,7 @@ import {
   upsertMembersBatch,
   buildSenateBioguideLookup,
   hasRealMemberRoster,
+  hasUnresolvedSenators,
 } from "../d1/members";
 import {
   countMemberVotesForRoll,
@@ -24,6 +25,7 @@ import { refreshMemberSessionStatsForBioguides } from "../d1/member-session-stat
 import { getVoteRollMeta } from "../d1/votes";
 import { ensureSchema } from "../d1/schema";
 import { fetchHouseMemberVotes } from "../sources/house-member-votes";
+import { startSenateFetchRun } from "../sources/senate-fetch";
 import { fetchSenateMemberVotes } from "../sources/senate-member-votes";
 import { runMembersRosterPipeline } from "./run-members-roster";
 import type { MemberRecord, MemberVoteRecord } from "../types";
@@ -245,8 +247,20 @@ export async function runMemberVotesPipeline(env: Env): Promise<RunMemberVotesRe
   const session = sessionNumber(env);
   await ensureSchema(env.DB);
 
-  if (!(await hasRealMemberRoster(env.DB)) && env.CONGRESS_API_KEY?.trim()) {
-    await runMembersRosterPipeline(env);
+  startSenateFetchRun();
+
+  if (env.CONGRESS_API_KEY?.trim()) {
+    if (!(await hasRealMemberRoster(env.DB))) {
+      await runMembersRosterPipeline(env);
+    } else if (await hasUnresolvedSenators(env.DB)) {
+      // A senator seated since the last sync votes under a placeholder id, and every roll with one is fetched again
+      // on every run until the roster knows them. A failed sync only means another day of that.
+      await runMembersRosterPipeline(env).catch((err: unknown) =>
+        console.error(
+          JSON.stringify({ event: "member_roster_resync_failed", error: err instanceof Error ? err.message : String(err) })
+        )
+      );
+    }
   }
 
   const senateBioguideLookup = await buildSenateBioguideLookup(env.DB);

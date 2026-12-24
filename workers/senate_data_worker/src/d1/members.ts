@@ -235,6 +235,15 @@ export async function hasRealMemberRoster(db: D1Database): Promise<boolean> {
   return counts.house >= HOUSE_ROSTER_MIN && counts.senate >= SENATE_ROSTER_MIN;
 }
 
+/** Senate votes were stored under a placeholder id because the roster did not know the senator (newly seated). */
+export async function hasUnresolvedSenators(db: D1Database): Promise<boolean> {
+  await ensureSchema(db);
+  const row = await db
+    .prepare(`SELECT 1 AS found FROM members WHERE chamber = 'Senate' AND bioguide_id LIKE 'LIS:%' LIMIT 1`)
+    .first<{ found: number }>();
+  return row !== null;
+}
+
 /** Trailing " (D-NJ)" / " (I-ME)" style suffixes from Senate roll-call member_full. */
 const SENATE_PARTY_STATE_SUFFIX = /\s*\([A-Za-z]{1,3}-[A-Za-z]{2}\)\s*$/;
 

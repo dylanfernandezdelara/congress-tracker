@@ -31,12 +31,11 @@ export type SenateBrowserBinding = {
   ): Promise<Response>;
 };
 
-/** Per-isolate counter — one cron/admin invocation shares one Worker isolate. */
-let browserFetchesThisIsolate = 0;
+/** Module state outlives a run (an isolate can serve many crons), so each run resets it: `startSenateFetchRun`. */
+let browserFetchesThisRun = 0;
 
-/** Test helper: reset isolate budget between cases. */
-export function resetSenateBrowserFetchBudgetForTests(): void {
-  browserFetchesThisIsolate = 0;
+export function resetSenateBrowserFetchBudget(): void {
+  browserFetchesThisRun = 0;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -173,12 +172,12 @@ export async function fetchSenateXmlViaBrowser(
 ): Promise<string> {
   const allowed = assertSenateGovLisUrl(url);
 
-  if (browserFetchesThisIsolate >= SENATE_BROWSER_FETCHES_MAX_PER_RUN) {
+  if (browserFetchesThisRun >= SENATE_BROWSER_FETCHES_MAX_PER_RUN) {
     throw new Error(
       `Browser Rendering budget exhausted (${SENATE_BROWSER_FETCHES_MAX_PER_RUN}/run); retry next cron`
     );
   }
-  browserFetchesThisIsolate += 1;
+  browserFetchesThisRun += 1;
 
   let lastError: Error | null = null;
   for (let attempt = 0; attempt < BROWSER_FETCH_MAX_ATTEMPTS; attempt += 1) {
