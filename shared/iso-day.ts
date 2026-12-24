@@ -68,3 +68,10 @@ export function utcCalendarDaysSince(isoDate: string, now: Date = new Date()): n
   const nowDayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   return Math.max(0, Math.round((nowDayMs - startMs) / 86_400_000))
 }
+
+const EASTERN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+
+/** Calendar day in Washington (`YYYY-MM-DD`): the day Congress is on, which a UTC day is not after 7 or 8 PM there. */
+export function easternIsoDay(at: Date = new Date()): string {
+  return EASTERN_DAY.format(at)
+}

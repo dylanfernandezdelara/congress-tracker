@@ -7,11 +7,13 @@ import { isPipelineBusyError, withPipelineLease } from "./d1/pipeline-lease";
 import { recordFeedPipelineSkipped } from "./d1/pipeline-state";
 import { scheduleZoneEdgeCachePurge } from "./http/cache-purge";
 import { handleFetch } from "./http/router";
+import { runCommitteeMeetings } from "./pipeline/run-committee-meetings";
 import { runExecutivePostsPipeline } from "./pipeline/run-executive-posts";
 import { runFeedWithMemberVotes } from "./pipeline/run-feed-with-member-votes";
 import { runSummarySweep } from "./pipeline/run-summary-sweep";
 import { runEvalTick } from "./eval/run-eval";
 import {
+  COMMITTEE_MEETINGS_CRON_UTC,
   EXECUTIVE_POSTS_CRON_UTC,
   FEED_PIPELINE_CRON_UTC,
   EVAL_CRON_UTC,
@@ -81,6 +83,20 @@ export default {
             console[busy ? "log" : "error"](
               JSON.stringify({ event: busy ? "summary_sweep_skipped_busy" : "summary_sweep_failed", scheduledTime: controller.scheduledTime, error: message }),
             );
+          }),
+      );
+      return;
+    }
+
+    if (cron === COMMITTEE_MEETINGS_CRON_UTC) {
+      // Writes only the schedule table, so it skips the write lease the site's other jobs share.
+      ctx.waitUntil(
+        runCommitteeMeetings(env)
+          .then((result) => {
+            console.log(JSON.stringify({ event: "committee_meetings_complete", ...result }));
+          })
+          .catch((err: unknown) => {
+            console.error(JSON.stringify({ event: "committee_meetings_failed", error: err instanceof Error ? err.message : String(err) }));
           }),
       );
       return;

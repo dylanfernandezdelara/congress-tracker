@@ -19,6 +19,7 @@ const homeApi = vi.hoisted(() => ({
   fetchTightnessStats: vi.fn(),
   fetchVoteDefectors: vi.fn(),
   fetchPortfolioStats: vi.fn(),
+  fetchSchedule: vi.fn(),
   searchBills: vi.fn(),
 }))
 vi.mock('../api/client', () => homeApi)

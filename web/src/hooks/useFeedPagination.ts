@@ -346,6 +346,25 @@ export function useFeedPagination() {
     [clearDeepLinkState, replaceSearchParams, setExpandedKey],
   )
 
+  /** Open a bill named elsewhere on the page (the schedule), in the feed or above it. Back returns to where it was tapped. */
+  const openBill = useCallback(
+    (bill: string) => {
+      const parsed = parseBillQueryParam(bill)
+      const rowKey = parsed && feedRowKey({ bill: { ...parsed, title: null } })
+      if (rowKey && expandedRowKeyRef.current === rowKey) {
+        scrollRowIntoView(rowKey)
+        return
+      }
+      clearDeepLinkState()
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        next.set('bill', bill)
+        return next
+      })
+    },
+    [clearDeepLinkState, setSearchParams],
+  )
+
   const dismissLinkedBillNotice = useCallback(() => {
     setLinkedBillNotice(null)
     clearDeepLinkState()
@@ -424,6 +443,7 @@ export function useFeedPagination() {
     patchAdvancedFilters,
     clearAdvancedFilters,
     toggleRow,
+    openBill,
     dismissLinkedBillNotice,
     retryLinkedBill,
   }

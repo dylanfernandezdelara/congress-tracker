@@ -134,7 +134,10 @@ test('cron triggers keep the daily feed, hourly executive and hourly summary swe
   // The every-minute eval-round check (eval/run-eval.ts) takes no lease and writes only eval tables.
   const EVAL_CRON = '* * * * *'
   assert.ok(root.crons.includes(EVAL_CRON), 'expected the eval-round cron')
-  const leased = root.crons.filter((cron) => cron !== EVAL_CRON)
+  // The committee schedule writes only its own table and takes no lease either.
+  const MEETINGS_CRON = '50 * * * *'
+  assert.ok(root.crons.includes(MEETINGS_CRON), 'expected the committee schedule cron')
+  const leased = root.crons.filter((cron) => cron !== EVAL_CRON && cron !== MEETINGS_CRON)
   assert.equal(leased.length, 3, 'expected exactly three lease-taking cron triggers')
   const minutes = leased.map((cron) => {
     const minuteField = cron.split(' ')[0]

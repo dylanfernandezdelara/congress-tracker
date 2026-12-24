@@ -27,6 +27,7 @@ export type HomeApiMocks = {
   fetchTightnessStats: Mock
   fetchVoteDefectors: Mock
   fetchPortfolioStats: Mock
+  fetchSchedule: Mock
 }
 
 export function mockViewport(isDesktop: boolean) {
@@ -234,6 +235,7 @@ export function stubHomeRouteDefaults(
     member_votes_available: true,
     as_of: '2026-07-23T00:00:00.000Z',
   })
+  api.fetchSchedule.mockResolvedValue({ upcoming: [], past: [], has_more_past: false, checked_at: '2026-07-20T12:00:00.000Z' })
   api.fetchPortfolioStats.mockResolvedValue({
     gainers: [],
     losers: [],

@@ -72,3 +72,5 @@ export type {
   RecentConfirmationItem,
   RecentConfirmationsResponse,
 } from '@congress-tracker/shared/confirmations-api-types'
+
+export type { CommitteeMeeting, ScheduleResponse } from '@congress-tracker/shared/schedule-api-types'

@@ -16,6 +16,7 @@ import {
   getMissingDigestCount,
   getPlaceholderSummaryCount,
 } from "../d1/pipeline-state";
+import { runCommitteeMeetings } from "../pipeline/run-committee-meetings";
 import { runDisclosuresPipeline } from "../pipeline/run-disclosures";
 import { runExecutivePostsPipeline } from "../pipeline/run-executive-posts";
 import { runSummarySweep } from "../pipeline/run-summary-sweep";
@@ -60,6 +61,7 @@ import { tryRewriteBillOg } from "./bill-og";
 import { handleOgImageRoute, parseOgImagePath } from "./og-image";
 import { buildIngestMonitorPayload, isIngestMonitorHealthy } from "./ingest-health";
 import { lookupBill } from "../storage/bill";
+import { buildSchedule } from "../storage/schedule";
 import { searchBills } from "../storage/search";
 import { buildFeedPage } from "../storage/feed";
 import { buildExecutiveAlerts } from "../storage/executive";
@@ -473,6 +475,7 @@ const PIPELINE_ROUTES: Record<string, (ctx: RouteContext) => Promise<object>> = 
   "/__pipeline/run/disclosures": ({ env }) => runDisclosuresPipeline(env),
   "/__pipeline/run/executive-posts": ({ env }) =>
     runExecutivePostsPipeline(env, { trigger: "admin" }),
+  "/__pipeline/run/committee-meetings": ({ env }) => runCommitteeMeetings(env),
   "/__pipeline/run/process-backfill": ({ env }) => runProcessBackfillPipeline(env),
   "/__pipeline/run/process-refresh": ({ env }) => refreshBillProcessQueue(env),
   // One-time repair of laws stored by an earlier parser. Dry run unless ?apply=1; ?limit= per call (default 40, max 200).
@@ -584,6 +587,18 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     } catch (err: unknown) {
       console.error("search_route_error", err);
       return json({ error: "search_error", message: "search unavailable" }, { status: 500 });
+    }
+  },
+  // Committee hearings and meetings: today, upcoming and past. D1 only.
+  "/schedule/meetings.json": async ({ env, url, json }) => {
+    const requested = Number.parseInt(url.searchParams.get("past_offset") ?? "", 10);
+    const pastOffset = Number.isFinite(requested) && requested > 0 ? requested : 0;
+    try {
+      const body = await buildSchedule(env, { pastOffset });
+      return json(body, { status: 200, headers: { "Cache-Control": cacheLatest } });
+    } catch (err: unknown) {
+      console.error("schedule_route_error", err);
+      return json({ error: "schedule_error", message: "schedule unavailable" }, { status: 500 });
     }
   },
   // One bill by id, in the feed or not. Reads only: never writes D1, queues a summary, or calls a model.
@@ -841,7 +856,7 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
 };
 
 /**
- * Public read API: /health, /feed/*, /search/*, /stats/*.
+ * Public read API: /health, /feed/*, /search/*, /schedule/*, /stats/*.
  * Admin: POST /__pipeline/run/*
  */
 export async function handlePublicFetch(
@@ -901,6 +916,7 @@ const API_PATH_PREFIXES = [
   "/debug/",
   "/feed/",
   "/search/",
+  "/schedule/",
   "/stats/",
   "/executive/",
   "/share/",
