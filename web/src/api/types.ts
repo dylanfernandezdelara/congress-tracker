@@ -13,6 +13,8 @@ export type {
   FeedPassageVote,
   FeedPrimarySponsor,
   FeedUntalliedPassage,
+  SearchResponse,
+  SearchResult,
 } from '@congress-tracker/shared/feed-api-types'
 
 export type {

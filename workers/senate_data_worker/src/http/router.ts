@@ -54,13 +54,13 @@ import {
   MEMBER_SEARCH_DEFAULT_LIMIT,
   MEMBER_SEARCH_MAX_LIMIT,
 } from "../constants";
-import { normalizeFeedSearchQuery } from "../d1/feed-search";
 import { searchMembers } from "../d1/members";
 import { listPolicyAreas } from "../d1/policy-areas";
 import { tryRewriteBillOg } from "./bill-og";
 import { handleOgImageRoute, parseOgImagePath } from "./og-image";
 import { buildIngestMonitorPayload, isIngestMonitorHealthy } from "./ingest-health";
 import { lookupBill } from "../storage/bill";
+import { searchBills } from "../storage/search";
 import { buildFeedPage } from "../storage/feed";
 import { buildExecutiveAlerts } from "../storage/executive";
 import { buildTightnessStats } from "../storage/tightness-stats";
@@ -252,10 +252,6 @@ function parseFeedOffset(url: URL, limit: number): number {
   );
   const maxOffset = Math.max(0, FEED_MAX_BILLS - limit);
   return Math.min(offset, maxOffset);
-}
-
-function parseFeedSearchQuery(url: URL): string | undefined {
-  return normalizeFeedSearchQuery(url.searchParams.get("q"));
 }
 
 function parseRollNumber(value: string | null): number | null {
@@ -560,12 +556,10 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     try {
       const limit = parseFeedLimit(url);
       const offset = parseFeedOffset(url, limit);
-      const q = parseFeedSearchQuery(url);
       const feed = await buildFeedPage(env, {
         limit,
         offset,
         chamber: chamber.value,
-        q,
         state: state.value,
         sponsorChamber: sponsorChamber.value,
         sponsor: sponsor.value,
@@ -580,6 +574,16 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     } catch (err: unknown) {
       console.error("feed_route_error", err);
       return json({ error: "feed_error", message: "feed unavailable" }, { status: 500 });
+    }
+  },
+  // Bills the site has a summary of, by keyword or bill number. D1 only.
+  "/search/bills.json": async ({ env, url, json }) => {
+    try {
+      const body = await searchBills(env, url.searchParams.get("q"));
+      return json(body, { status: 200, headers: { "Cache-Control": cacheLatest } });
+    } catch (err: unknown) {
+      console.error("search_route_error", err);
+      return json({ error: "search_error", message: "search unavailable" }, { status: 500 });
     }
   },
   // One bill by id, in the feed or not. Reads only: never writes D1, queues a summary, or calls a model.
@@ -837,7 +841,7 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
 };
 
 /**
- * Public read API: /health, /feed/latest.json, /stats/*.
+ * Public read API: /health, /feed/*, /search/*, /stats/*.
  * Admin: POST /__pipeline/run/*
  */
 export async function handlePublicFetch(
@@ -896,6 +900,7 @@ const API_PATH_PREFIXES = [
   "/health",
   "/debug/",
   "/feed/",
+  "/search/",
   "/stats/",
   "/executive/",
   "/share/",

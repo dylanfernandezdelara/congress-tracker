@@ -8,8 +8,9 @@ export {
 export const FEED_MAX_BILLS = 50;
 export const FEED_DEFAULT_PAGE_SIZE = 50;
 export const FEED_MAX_PAGE_SIZE = 50;
-/** Max accepted length for feed `q` search (silently truncated). */
-export const FEED_SEARCH_MAX_LENGTH = 100;
+/** Longest search query read; the rest is dropped. */
+export const SEARCH_QUERY_MAX_LENGTH = 100;
+export const SEARCH_MAX_RESULTS = 30;
 /** Default / max rows for `GET /stats/members.json` autocomplete. */
 export const MEMBER_SEARCH_DEFAULT_LIMIT = 8;
 export const MEMBER_SEARCH_MAX_LIMIT = 20;

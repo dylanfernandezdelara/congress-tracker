@@ -189,7 +189,6 @@ describe("buildFeedPage lifecycle attachment", () => {
       "2026-06-27",
       {
         chamber: "Senate",
-        q: undefined,
         state: undefined,
         sponsorChamber: undefined,
         sponsor: undefined,
@@ -208,7 +207,6 @@ describe("buildFeedPage lifecycle attachment", () => {
       0,
       {
         chamber: "Senate",
-        q: undefined,
         state: undefined,
         sponsorChamber: undefined,
         sponsor: undefined,
@@ -216,52 +214,6 @@ describe("buildFeedPage lifecycle attachment", () => {
         party: undefined,
         policy: undefined,
       },
-      true
-    );
-  });
-
-  it("forwards optional q search to feed bill select and count", async () => {
-    await buildFeedPage(createEnv(), {
-      limit: 50,
-      offset: 0,
-      q: "housing",
-      now: "2026-07-03",
-    });
-
-    expect(mockCountFeedBills).toHaveBeenCalledWith(
-      expect.anything(),
-      "lookback-45",
-      "lookback-14",
-      "2026-06-27",
-      {
-      chamber: undefined,
-      q: "housing",
-      state: undefined,
-      sponsorChamber: undefined,
-      sponsor: undefined,
-      sponsorQ: undefined,
-      party: undefined,
-      policy: undefined,
-    },
-      true
-    );
-    expect(mockSelectFeedBills).toHaveBeenCalledWith(
-      expect.anything(),
-      "lookback-45",
-      "lookback-14",
-      "2026-06-27",
-      50,
-      0,
-      {
-      chamber: undefined,
-      q: "housing",
-      state: undefined,
-      sponsorChamber: undefined,
-      sponsor: undefined,
-      sponsorQ: undefined,
-      party: undefined,
-      policy: undefined,
-    },
       true
     );
   });
@@ -281,7 +233,6 @@ describe("buildFeedPage lifecycle attachment", () => {
       "2026-06-27",
       {
       chamber: undefined,
-      q: undefined,
       state: "NY",
       sponsorChamber: undefined,
       sponsor: undefined,
@@ -300,7 +251,6 @@ describe("buildFeedPage lifecycle attachment", () => {
       0,
       {
       chamber: undefined,
-      q: undefined,
       state: "NY",
       sponsorChamber: undefined,
       sponsor: undefined,

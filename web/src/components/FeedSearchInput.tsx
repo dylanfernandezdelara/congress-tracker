@@ -16,12 +16,12 @@ export function FeedSearchInput({ value, onChange, onSubmit, onClear }: FeedSear
         Search bills
       </label>
       <Input
-        variant="underline"
+        variant="box"
         id="feed-search-input"
         type="search"
         className="feed-search-input"
         value={value}
-        placeholder="Search bills"
+        placeholder="Search bills by word or number"
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="search"

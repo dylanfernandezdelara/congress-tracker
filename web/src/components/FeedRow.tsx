@@ -4,13 +4,9 @@ import type { FeedItem } from '../api/types'
 import { CURRENT_PRESIDENT } from '../constants/president'
 import { feedRowKey } from '../utils/billDeepLink'
 import { formatBillDate } from '../utils/billLabels'
-import {
-  getCollapsedSummaryLead,
-  getFeedRowDisplayDate,
-  getFeedSummaryContent,
-  getFeedTopic,
-} from '../utils/feedRowLabels'
+import { getFeedRowDisplayDate } from '../utils/feedRowLabels'
 import { getFeedRowStatus } from '../utils/feedRowStatus'
+import { BillSummaryLead, billHeadline } from './BillSummary'
 import { ExpandChevron } from './ExpandChevron'
 import { FeedRowDate } from './FeedRowDate'
 import { Collapsible, CollapsibleContent } from './dfdl/collapsible'
@@ -36,9 +32,7 @@ export const FeedRow = memo(function FeedRow({
   const topicId = useId()
   const summaryId = useId()
   const detailId = useId()
-  const topic = getFeedTopic(item)
-  const summary = getFeedSummaryContent(item)
-  const summaryLead = getCollapsedSummaryLead(summary)
+  const topic = billHeadline(item)
   const status = getFeedRowStatus(item)
   const displayDate = getFeedRowDisplayDate(item)
   const executiveSignal = item.executive_signals?.[0]
@@ -91,15 +85,7 @@ export const FeedRow = memo(function FeedRow({
               {status.note ? <span className="feed-row-status-note"> · {status.note}</span> : null}
             </p>
 
-            {!isExpanded ? (
-              <div
-                id={summaryId}
-                data-feed-summary
-                className={`feed-row-summary${summary.pending ? ' feed-row-summary--pending' : ''}`}
-              >
-                <p className="feed-row-teaser">{summaryLead}</p>
-              </div>
-            ) : null}
+            {!isExpanded ? <BillSummaryLead id={summaryId} item={item} /> : null}
           </div>
         </button>
 

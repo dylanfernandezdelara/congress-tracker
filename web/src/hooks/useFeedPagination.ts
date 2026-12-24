@@ -22,8 +22,6 @@ import {
   type AdvancedFeedFilters,
 } from '../utils/feedAdvancedFilters'
 
-const SEARCH_DEBOUNCE_MS = 300
-
 /** What to tell the reader about a `?bill=` link whose bill is not among the loaded rows. */
 export type LinkedBillNotice =
   | 'loading'
@@ -38,7 +36,6 @@ export type LinkedBillNotice =
 
 type FeedFilters = AdvancedFeedFilters & {
   chamber: ChamberFilter | null
-  q: string
 }
 
 function prefersReducedMotion(): boolean {
@@ -64,13 +61,8 @@ function deepLinkQueryKey(filters: FeedFilters, bill: string): string {
     filters.sponsorQ,
     filters.party ?? '',
     filters.policy ?? '',
-    filters.q,
     bill,
   ].join('|')
-}
-
-function parseSearchQuery(value: string | null | undefined): string {
-  return value?.trim() ?? ''
 }
 
 function filtersEqual(a: FeedFilters, b: FeedFilters): boolean {
@@ -81,8 +73,7 @@ function filtersEqual(a: FeedFilters, b: FeedFilters): boolean {
     a.sponsor === b.sponsor &&
     a.sponsorQ === b.sponsorQ &&
     a.party === b.party &&
-    a.policy === b.policy &&
-    a.q === b.q
+    a.policy === b.policy
   )
 }
 
@@ -91,14 +82,12 @@ export function useFeedPagination() {
   const advanced = parseAdvancedFeedFilters(searchParams)
   const filters: FeedFilters = {
     chamber: parseChamberFilter(searchParams.get('chamber')),
-    q: parseSearchQuery(searchParams.get('q')),
     ...advanced,
   }
   const billParam = searchParams.get('bill')
   const hasLegacyQuote = searchParams.has(LEGACY_QUOTE_QUERY_PARAM)
 
   const [retryKey, setRetryKey] = useState(0)
-  const [draftQuery, setDraftQuery] = useState(filters.q)
   const [items, setItems] = useState<FeedItem[]>([])
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
@@ -185,12 +174,11 @@ export function useFeedPagination() {
       }
 
       try {
-        const { chamber, q, ...advanced } = nextFilters
+        const { chamber, ...advanced } = nextFilters
         const page: FeedPageResponse = await fetchFeed({
           limit: pageSize,
           offset,
           ...(chamber ? { chamber } : {}),
-          ...(q ? { q } : {}),
           ...compactAdvancedFilters(advanced),
         })
         if (requestId !== requestIdRef.current) return
@@ -277,34 +265,6 @@ export function useFeedPagination() {
     setRetryKey((k) => k + 1)
   }, [clearDeepLinkState, replaceSearchParams, setExpandedKey])
 
-  const commitSearchQuery = useCallback(
-    (raw: string) => {
-      const next = parseSearchQuery(raw)
-      setDraftQuery(next)
-      setExpandedKey(null)
-      setLinkedBillNotice(null)
-      replaceSearchParams((params) => {
-        if (next) params.set('q', next)
-        else params.delete('q')
-      })
-    },
-    [replaceSearchParams, setExpandedKey],
-  )
-
-  // Keep the input in sync when the URL changes externally (back/forward, deep link).
-  useEffect(() => {
-    setDraftQuery(filters.q)
-  }, [filters.q])
-
-  // Debounce draft → URL (immediate path handled by clear / Enter).
-  useEffect(() => {
-    if (parseSearchQuery(draftQuery) === filters.q) return
-    const handle = window.setTimeout(() => {
-      commitSearchQuery(draftQuery)
-    }, SEARCH_DEBOUNCE_MS)
-    return () => window.clearTimeout(handle)
-  }, [draftQuery, filters.q, commitSearchQuery])
-
   const filterDepsKey = deepLinkQueryKey(filters, '')
 
   // Reset expansion on filter change; keep rows visible while the replacement
@@ -358,24 +318,6 @@ export function useFeedPagination() {
   const clearAdvancedFilters = useCallback(() => {
     patchAdvancedFilters(emptyAdvancedFilters())
   }, [patchAdvancedFilters])
-
-  const setSearchDraft = useCallback(
-    (value: string) => {
-      setDraftQuery(value)
-      if (parseSearchQuery(value) === '') {
-        commitSearchQuery('')
-      }
-    },
-    [commitSearchQuery],
-  )
-
-  const submitSearch = useCallback(() => {
-    commitSearchQuery(draftQuery)
-  }, [commitSearchQuery, draftQuery])
-
-  const clearSearch = useCallback(() => {
-    commitSearchQuery('')
-  }, [commitSearchQuery])
 
   const toggleRow = useCallback(
     (item: FeedItem) => {
@@ -462,8 +404,6 @@ export function useFeedPagination() {
   return {
     chamber: filters.chamber,
     advancedFilters,
-    searchQuery: filters.q,
-    searchDraft: draftQuery,
     // The linked bill keeps its place on top if a later page also has it.
     items: linkedItem ? items.filter((item) => feedRowKey(item) !== feedRowKey(linkedItem)) : items,
     linkedItem,
@@ -483,9 +423,6 @@ export function useFeedPagination() {
     setChamberFilter,
     patchAdvancedFilters,
     clearAdvancedFilters,
-    setSearchDraft,
-    submitSearch,
-    clearSearch,
     toggleRow,
     dismissLinkedBillNotice,
     retryLinkedBill,

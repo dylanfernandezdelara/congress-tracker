@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import {
-  congressGovBillUrl,
-  congressOrdinal,
-  formatShortBillId,
-  parseBillQueryParam,
-} from '@congress-tracker/shared/bill-id'
+import { parseBillQueryParam } from '@congress-tracker/shared/bill-id'
 import { VOTE_LOOKBACK_DAYS } from '@congress-tracker/shared/feed-constants'
 
 import { fetchRecentConfirmations, fetchRecentLaws } from '../api/client'
@@ -15,6 +10,7 @@ import type {
   RecentLawsResponse,
   TightnessDot,
 } from '../api/types'
+import { BillSearchResults } from '../components/BillSearchResults'
 import { ChamberFilterControl } from '../components/ChamberFilterControl'
 import { FederalControlCompact } from '../components/FederalControlCompact'
 import { FeedAdvancedFilters } from '../components/FeedAdvancedFilters'
@@ -22,6 +18,7 @@ import { FeedRow } from '../components/FeedRow'
 import { FeedSearchInput } from '../components/FeedSearchInput'
 import { FloorStatusChip } from '../components/FloorStatusChip'
 import { LeftSidebar } from '../components/LeftSidebar'
+import { LinkedBillNotice } from '../components/LinkedBillNotice'
 import { MemberProfileProvider } from '../components/MemberProfileProvider'
 import { RecentConfirmationsSection } from '../components/RecentConfirmationsSection'
 import { RecentLawsSection } from '../components/RecentLawsSection'
@@ -31,7 +28,8 @@ import { TightnessDefectorSheet } from '../components/TightnessDefectorSheet'
 import { TightnessStrip } from '../components/TightnessStrip'
 import { copyAlignGridParam } from '../hooks/useAlignGrid'
 import { useAsyncData } from '../hooks/useAsyncData'
-import { useFeedPagination, type LinkedBillNotice } from '../hooks/useFeedPagination'
+import { useBillSearch } from '../hooks/useBillSearch'
+import { useFeedPagination } from '../hooks/useFeedPagination'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useMemberProfile } from '../hooks/useMemberProfile'
 import { useStatsData } from '../hooks/useStatsData'
@@ -60,15 +58,9 @@ function FeedSkeleton() {
 function emptyFeedCopy(
   chamber: 'House' | 'Senate' | null,
   advanced: AdvancedFeedFilters,
-  searchQuery: string,
   sponsorName?: string | null,
 ): string {
   const sponsorBits = advancedFilterSummary(advanced, sponsorName)
-  const sponsorScope = sponsorBits.length > 0 ? ` · ${sponsorBits.join(' · ')}` : ''
-  if (searchQuery) {
-    const chamberScope = chamber ? `${chamber} ` : ''
-    return `No ${chamberScope}matches for “${searchQuery}”${sponsorScope}.`
-  }
   const chamberScope = chamber ? `${chamber} ` : ''
   if (sponsorBits.length > 0) {
     return `No ${chamberScope}passage votes matching ${sponsorBits.join(' · ')} in the last ${VOTE_LOOKBACK_DAYS} days.`
@@ -76,31 +68,12 @@ function emptyFeedCopy(
   return `No ${chamberScope}passage votes in the last ${VOTE_LOOKBACK_DAYS} days.`
 }
 
-function linkedBillNoticeCopy(notice: LinkedBillNotice, bill: ReturnType<typeof parseBillQueryParam>): string {
-  const name = bill ? formatShortBillId(bill.type, bill.number) : 'that bill'
-  switch (notice) {
-    case 'loading':
-      return `Loading ${name}…`
-    case 'malformed':
-      return 'This link doesn’t name a bill we can read. Bill links look like ?bill=119-hr-1.'
-    case 'not_found':
-      return bill
-        ? `Congress.gov has no ${name} in the ${congressOrdinal(bill.congress)} Congress.`
-        : 'Congress.gov has no such bill.'
-    case 'unavailable':
-      return `Couldn’t load ${name} right now.`
-    case 'unchecked':
-      return `Couldn’t check the latest status of ${name}, so its votes and status may be out of date.`
-  }
-}
-
 export default function Home() {
+  const search = useBillSearch()
   const isDesktop = useMediaQuery(DESKTOP_RAIL_QUERY)
   const {
     chamber,
     advancedFilters,
-    searchQuery,
-    searchDraft,
     items,
     total,
     hasMore,
@@ -117,9 +90,6 @@ export default function Home() {
     setChamberFilter,
     patchAdvancedFilters,
     clearAdvancedFilters,
-    setSearchDraft,
-    submitSearch,
-    clearSearch,
     toggleRow,
     dismissLinkedBillNotice,
     retryLinkedBill,
@@ -248,14 +218,13 @@ export default function Home() {
     />
   )
 
-  const emptyCopy = emptyFeedCopy(chamber, advancedFilters, searchQuery, sponsorName)
+  const emptyCopy = emptyFeedCopy(chamber, advancedFilters, sponsorName)
 
   const advancedCount = advancedFilterCount(advancedFilters)
 
   const countSuffix = [
     chamber ? chamber : null,
     ...advancedFilterSummary(advancedFilters, sponsorName),
-    searchQuery ? `“${searchQuery}”` : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -266,19 +235,23 @@ export default function Home() {
     houseLast: session.data?.house.date_range.last,
     senateLast: session.data?.senate.date_range.last,
     confirmationVoteDates: (recentConfirmations.data?.confirmations ?? []).map((item) => item.vote_date),
-    through: searchQuery || advancedCount > 0 ? 'page' : 'session',
+    through: advancedCount > 0 ? 'page' : 'session',
   })
 
   const linkedBill = parseBillQueryParam(searchParams.get('bill'))
-  const linkedBillUrl =
-    linkedBill && (linkedBillNotice === 'unavailable' || linkedBillNotice === 'unchecked')
-      ? congressGovBillUrl(linkedBill.congress, linkedBill.type, linkedBill.number)
-      : null
+  const notice = linkedBillNotice ? (
+    <LinkedBillNotice
+      notice={linkedBillNotice}
+      bill={linkedBill}
+      onRetry={retryLinkedBill}
+      onDismiss={dismissLinkedBillNotice}
+    />
+  ) : null
 
   // Decided vs proposed: votes, laws and other floor action lead; bills that were only
   // introduced (most with no summary yet) fold into one group so they don't bury them.
-  // With a search or filter the reader asked for these bills, so nothing is folded.
-  const groupIntroductions = !searchQuery && advancedCount === 0
+  // With a filter the reader asked for these bills, so nothing is folded.
+  const groupIntroductions = advancedCount === 0
   const decidedItems = groupIntroductions
     ? items.filter((item) => getFeedRowStatus(item).kind !== 'introduced')
     : items
@@ -318,6 +291,22 @@ export default function Home() {
       ) : null}
 
       <main id="content" className="home-feed-column feed-main">
+        <FeedSearchInput
+          value={search.draft}
+          onChange={search.setDraft}
+          onSubmit={search.submit}
+          onClear={search.clear}
+        />
+        {search.query ? (
+          <BillSearchResults
+            search={search}
+            openBill={linkedBill}
+            openItem={[linkedItem, ...items].find((item) => item && feedRowKey(item) === expandedRowKey) ?? null}
+            notice={notice}
+            onToggle={toggleRow}
+          />
+        ) : (
+          <>
         <p className="home-lede">
           What Congress voted on and passed in the last {VOTE_LOOKBACK_DAYS} days, in plain English, and how
           each party voted.
@@ -332,41 +321,12 @@ export default function Home() {
               <div className="home-feed-toolbar-primary">
                 <ChamberFilterControl value={chamber} onChange={setChamberFilter} />
                 {actions}
-                <FeedSearchInput
-                  value={searchDraft}
-                  onChange={setSearchDraft}
-                  onSubmit={submitSearch}
-                  onClear={clearSearch}
-                />
               </div>
             )}
           />
         </div>
 
-        {linkedBillNotice ? (
-          <div className="home-feed-notice" role="status">
-            <p className="home-feed-notice-text">
-              {linkedBillNoticeCopy(linkedBillNotice, linkedBill)}
-              {linkedBillUrl ? (
-                <>
-                  {' '}
-                  <a href={linkedBillUrl} target="_blank" rel="noopener noreferrer" className="congress-link">
-                    Read it on congress.gov ↗
-                  </a>
-                </>
-              ) : null}
-            </p>
-            {linkedBillNotice === 'loading' ? null : (
-              <button
-                type="button"
-                className="home-feed-notice-dismiss"
-                onClick={linkedBillNotice === 'unavailable' ? retryLinkedBill : dismissLinkedBillNotice}
-              >
-                {linkedBillNotice === 'unavailable' ? 'Try again' : 'Dismiss'}
-              </button>
-            )}
-          </div>
-        ) : null}
+        {notice}
 
         {/* A shared link opens its bill even when the feed no longer lists it. */}
         {linkedItem ? (
@@ -390,12 +350,7 @@ export default function Home() {
           <div className="home-feed-empty">
             <FloorStatusChip house={floorChrome.house} senate={floorChrome.senate} />
             <p className="text-ui font-normal text-faint">{emptyCopy}</p>
-            {searchQuery ? (
-              <button type="button" className="ghost-button" onClick={clearSearch}>
-                Clear search
-              </button>
-            ) : null}
-            {chamber && !searchQuery ? (
+            {chamber ? (
               <button
                 type="button"
                 className="ghost-button"
@@ -404,7 +359,7 @@ export default function Home() {
                 Show all chambers
               </button>
             ) : null}
-            {advancedCount > 0 && !searchQuery ? (
+            {advancedCount > 0 ? (
               <button type="button" className="ghost-button" onClick={clearAdvancedFilters}>
                 Clear filters
               </button>
@@ -518,6 +473,8 @@ export default function Home() {
             </section>
           </div>
         ) : null}
+          </>
+        )}
       </main>
 
       {isDesktop ? (

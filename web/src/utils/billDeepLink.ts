@@ -19,7 +19,7 @@ export function clearBillDeepLinkParams(params: URLSearchParams): void {
   params.delete(LEGACY_QUOTE_QUERY_PARAM)
 }
 
-export function feedRowKey(item: FeedItem): string {
+export function feedRowKey(item: Pick<FeedItem, 'bill'>): string {
   return `${item.bill.congress}-${item.bill.type}-${item.bill.number}`
 }
 
