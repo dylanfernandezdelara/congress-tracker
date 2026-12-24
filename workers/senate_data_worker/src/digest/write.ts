@@ -3,8 +3,7 @@ import { upsertDigest, type DigestGenerator, type DigestInputsRecord, type Store
 import { recordSpend } from "./budget";
 import { BudgetShort, ensureBudget, estimateCost } from "./cost";
 import { checkSummary, STYLE_ONLY_REASONS } from "./checks";
-import { modelFor, newBillModel, rewriteModel, type DigestModel } from "./models";
-import { anthropicCompletion } from "./anthropic-client";
+import { digestModel, type DigestModel } from "./models";
 import { AccountError, chatCompletion, type ChatResult } from "./openrouter-client";
 import { parseJsonObject, parseSummaryReply } from "./parse";
 import type { PreparedBill } from "./prepare";
@@ -27,8 +26,9 @@ export function inputsRecord(prepared: PreparedBill): DigestInputsRecord {
 }
 
 /**
- * The one place bill summaries are written. Both paths end here: the hourly batch (Luna, collected replies go
- * through `storeReply`) and the synchronous writer (`writeSummary`, Sonnet rewrites and batch retries).
+ * The one place bill summaries are written, all by the one model in `DIGEST_MODEL`. Both paths end here: the hourly
+ * batch (collected replies go through `storeReply`) and the direct writer (`writeSummary`: bills that matter, and
+ * retries).
  *
  * A reply is stored only when it parses and passes the blocking checks; otherwise the bill's current summary
  * stays and the caller decides what happens next.
@@ -54,15 +54,9 @@ const PART_CONCURRENCY = 4;
 
 export const isLong = (prepared: PreparedBill): boolean => prepared.parts.length > 0;
 
-/** The model used when the first one's reply was rejected: Luna ↔ Sonnet. */
-export function otherModel(env: Env, model: DigestModel): DigestModel {
-  const luna = newBillModel(env);
-  return model.id === luna.id ? rewriteModel(env) : luna;
-}
-
 /**
  * Parse, check and store one final reply (single pass or combine). Returns "rejected" with the reasons when the
- * reply is unusable, so the caller can retry with another model.
+ * reply is unusable, so the caller can try once more.
  */
 export async function storeReply(
   env: Env,
@@ -73,7 +67,7 @@ export async function storeReply(
     content: string | null;
     cost: number;
     gatewayLogId?: string | null;
-    /** The last model to try: a style-only problem (a vote headline) is kept as a warning, not a reason to have no summary. */
+    /** The last try: a style-only problem (a vote headline) is kept as a warning, not a reason to have no summary. */
     lastTry?: boolean;
   }
 ): Promise<WriteOutcome> {
@@ -143,8 +137,7 @@ interface Spent {
  */
 function paidChat(env: Env, model: DigestModel, messages: DigestMessages, spent?: { usd: number }): Promise<ChatResult> {
   const day = new Date();
-  const complete = model.provider === "anthropic" ? anthropicCompletion : chatCompletion;
-  return complete(env, model, messages, {
+  return chatCompletion(env, model, messages, {
     estimate: estimateCost(model, [messages], "direct"),
     record: async (usd) => {
       if (spent) spent.usd += usd;
@@ -201,11 +194,11 @@ export async function combineAndStore(
 }
 
 /**
- * The combine pass with its one fallback: a rejected combine is retried with the other model on the same notes, so a
- * giant bill never re-reads its parts on Sonnet. Used by the direct writer and by batch collection. A budget too short
+ * The combine pass with its one retry: a rejected combine is tried again on the same notes, so a giant bill never
+ * re-reads its parts. Used by the direct writer and by batch collection. A budget too short
  * for either combine stops here with "over_budget" and what was already spent.
  */
-export async function combineWithFallback(
+export async function combineWithRetry(
   env: Env,
   prepared: PreparedBill,
   params: {
@@ -223,12 +216,12 @@ export async function combineWithFallback(
   try {
     const first = await combineAndStore(env, prepared, { tier: params.tier, model: params.model, notes: params.notes, priorCost: spent });
     spent = first.cost;
-    // Only a rejected combine reaches the fallback, and a rejection means the combine call went out.
+    // Only a rejected combine reaches the retry, and a rejection means the combine call went out.
     sent = true;
     if (first.status !== "rejected" || params.retry === false) return first;
     const second = await combineAndStore(env, prepared, {
       tier: params.tier,
-      model: otherModel(env, params.model),
+      model: params.model,
       notes: params.notes,
       priorCost: spent,
       lastTry: true,
@@ -242,7 +235,7 @@ export async function combineWithFallback(
 }
 
 /**
- * Write a bill's summary now, on the normal API. A rejected reply is retried once with the other model; if that
+ * Write a bill's summary now, on the normal API. A rejected reply is tried once more; if that
  * is rejected too, the current summary stays. Spend counts against the daily cap, which is checked before every
  * paid call (`ensureBudget`): a write the budget cannot finish stops with "over_budget" and what it spent so far.
  */
@@ -250,16 +243,16 @@ export async function writeSummary(
   env: Env,
   prepared: PreparedBill,
   tier: Tier,
-  options: { model?: DigestModel; retry?: boolean; lastTry?: boolean } = {}
+  options: { retry?: boolean; lastTry?: boolean } = {}
 ): Promise<WriteOutcome> {
-  const model = options.model ?? modelFor(env, tier, isLong(prepared));
+  const model = digestModel(env);
   const retry = options.retry !== false;
   // What this write has paid for so far (each charge is recorded as it lands), for the outcome when it stops early.
   const spent: Spent = { usd: 0, sent: false };
   try {
     if (isLong(prepared)) {
       const notes = await partNotes(env, model, prepared, spent);
-      return await combineWithFallback(env, prepared, { tier, model, notes, priorCost: spent.usd, priorSent: spent.sent, retry });
+      return await combineWithRetry(env, prepared, { tier, model, notes, priorCost: spent.usd, priorSent: spent.sent, retry });
     }
     const messages = singlePassMessages(prepared.input);
     await ensureBudget(env, model, [messages]);
@@ -274,12 +267,12 @@ export async function writeSummary(
       lastTry: options.lastTry,
     });
     if (first.status === "stored" || !retry) return first;
-    const second = await writeSummary(env, prepared, tier, { model: otherModel(env, model), retry: false, lastTry: true });
+    const second = await writeSummary(env, prepared, tier, { retry: false, lastTry: true });
     const cost = first.cost + second.cost;
     if (second.status === "stored") return { ...second, cost };
-    // Stopped by the budget before the other model was called: the first model's call did go out.
+    // Stopped by the budget before the retry was sent: the first call did go out.
     if (second.status === "over_budget") return { ...second, cost, sent: true };
-    // Rejected (or failed) twice: the first model's reasons, and both models' charges.
+    // Rejected (or failed) twice: the first try's reasons, and both charges.
     return { ...first, cost };
   } catch (err: unknown) {
     if (err instanceof BudgetShort) return { status: "over_budget", cost: spent.usd, sent: spent.sent, reason: err.message };

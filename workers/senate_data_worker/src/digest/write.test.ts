@@ -26,11 +26,10 @@ vi.mock("./budget", () => ({
 
 import { AccountError } from "./openrouter-client";
 import { PROMPT_VERSION } from "./prompt";
-import { combineWithFallback, writeSummary } from "./write";
+import { combineWithRetry, writeSummary } from "./write";
 
-const env = { DB: {} as D1Database } as Env;
-const SONNET = "anthropic/claude-sonnet-5";
-const LUNA = "openai/gpt-6-luna";
+const MODEL = "openai/gpt-6-luna";
+const env = { DB: {} as D1Database, DIGEST_MODEL: MODEL } as Env;
 
 function prepared(overrides: Partial<PreparedBill> = {}): PreparedBill {
   return {
@@ -83,17 +82,17 @@ describe("writeSummary", () => {
     mockBudgetLeft.mockResolvedValue(1);
   });
 
-  it("writes a rewrite with Sonnet and stores it with its provenance", async () => {
+  it("writes with the configured model and stores it with its provenance", async () => {
     mockChat.mockResolvedValue(reply(good));
 
     const outcome = await writeSummary(env, prepared(), "rewrite");
 
-    expect(outcome).toMatchObject({ status: "stored", model: SONNET, cost: 0.01 });
-    expect(modelOf(0)).toBe(SONNET);
+    expect(outcome).toMatchObject({ status: "stored", model: MODEL, cost: 0.01 });
+    expect(modelOf(0)).toBe(MODEL);
     const stored = mockUpsert.mock.calls[0]![1].digest;
     expect(stored.basis).toBe("text");
     expect(stored.generator).toMatchObject({
-      model: SONNET,
+      model: MODEL,
       prompt_version: PROMPT_VERSION,
       tier: "rewrite",
       fingerprint: "fp1",
@@ -109,13 +108,13 @@ describe("writeSummary", () => {
     expect((mockChat.mock.calls[0]![3] as { estimate: number }).estimate).toBeGreaterThan(0);
   });
 
-  it("retries a reply the checks reject with the other model, and keeps the bill's summary if both fail", async () => {
+  it("retries a reply the checks reject once, and keeps the bill's summary if both fail", async () => {
     mockChat.mockResolvedValueOnce(reply(invented)).mockResolvedValueOnce(reply(good, 0.001));
 
     const outcome = await writeSummary(env, prepared(), "rewrite");
 
-    expect([modelOf(0), modelOf(1)]).toEqual([SONNET, LUNA]);
-    expect(outcome).toMatchObject({ status: "stored", model: LUNA, cost: 0.011 });
+    expect([modelOf(0), modelOf(1)]).toEqual([MODEL, MODEL]);
+    expect(outcome).toMatchObject({ status: "stored", model: MODEL, cost: 0.011 });
 
     vi.clearAllMocks();
     mockBudgetLeft.mockResolvedValue(1);
@@ -126,7 +125,7 @@ describe("writeSummary", () => {
     expect(mockUpsert).not.toHaveBeenCalled();
   });
 
-  it("reads a long bill part by part with Luna, then combines; a rejected combine is retried alone", async () => {
+  it("reads a long bill part by part, then combines; a rejected combine is retried alone", async () => {
     const parts = [
       { label: "Title I — Fees", text: "SEC. 101. Fees\nCaps fees at $45,000,000,000.", tokens: 20_000 },
       { label: "Title II — Reports", text: "SEC. 201. Reports\nA report.", tokens: 20_000 },
@@ -152,7 +151,7 @@ describe("writeSummary", () => {
 
     const outcome = await writeSummary(env, long, "rewrite");
 
-    expect(mockChat.mock.calls.map((_, i) => modelOf(i))).toEqual([LUNA, LUNA, LUNA, SONNET]);
+    expect(mockChat.mock.calls.map((_, i) => modelOf(i))).toEqual([MODEL, MODEL, MODEL, MODEL]);
     expect(outcome.status).toBe("stored");
     const stored = mockUpsert.mock.calls[0]![1].digest;
     expect(stored.generator.long).toBe(true);
@@ -181,7 +180,7 @@ describe("writeSummary", () => {
     expect(mockUpsert).not.toHaveBeenCalled();
   });
 
-  it("keeps the last model's summary with a warning when its only problem is a vote headline", async () => {
+  it("keeps the last try's summary with a warning when its only problem is a vote headline", async () => {
     const voteHeadline = JSON.stringify({
       headline: "House votes to cap airline fees at what the service costs",
       what_it_does: "Caps airline fees.",
@@ -192,7 +191,7 @@ describe("writeSummary", () => {
     const outcome = await writeSummary(env, prepared(), "rewrite");
 
     expect(mockChat).toHaveBeenCalledTimes(2);
-    expect(outcome).toMatchObject({ status: "stored", model: LUNA, warnings: ["headline mentions the vote"] });
+    expect(outcome).toMatchObject({ status: "stored", model: MODEL, warnings: ["headline mentions the vote"] });
     expect(mockUpsert.mock.calls[0]![1].digest.generator.warnings).toContain("headline mentions the vote");
   });
 
@@ -208,7 +207,7 @@ describe("writeSummary", () => {
     expect(mockChat).not.toHaveBeenCalled();
   });
 
-  it("checks the budget again before the fallback, and stops without calling it when the first try used it up", async () => {
+  it("checks the budget again before the retry, and stops without calling it when the first try used it up", async () => {
     mockBudgetLeft.mockResolvedValueOnce(1).mockResolvedValueOnce(0.0001);
     mockChat.mockResolvedValueOnce(reply(invented, 0.02));
 
@@ -240,12 +239,12 @@ describe("writeSummary", () => {
     }
   });
 
-  it("reports both models' charges when both replies are rejected", async () => {
+  it("reports both charges when both replies are rejected", async () => {
     mockChat.mockResolvedValueOnce(reply(invented, 0.02)).mockResolvedValueOnce(reply(invented, 0.003));
 
     const outcome = await writeSummary(env, prepared(), "rewrite");
 
-    expect(outcome).toMatchObject({ status: "rejected", model: SONNET });
+    expect(outcome).toMatchObject({ status: "rejected", model: MODEL });
     expect(outcome.cost).toBeCloseTo(0.023, 6);
   });
 
@@ -272,7 +271,7 @@ describe("writeSummary", () => {
   });
 });
 
-describe("combineWithFallback", () => {
+describe("combineWithRetry", () => {
   const parts = [
     { label: "Title I — Fees", text: "SEC. 101. Fees\nCaps fees at $45,000,000,000.", tokens: 20_000 },
     { label: "Title II — Reports", text: "SEC. 201. Reports\nA report.", tokens: 20_000 },
@@ -285,7 +284,7 @@ describe("combineWithFallback", () => {
       checkSources: { ...prepared().checkSources, text: parts.map((p) => p.text).join("\n\n") },
     });
   const notes = [{ part: "Fees" }, { part: "Reports" }];
-  const luna = { id: LUNA, maxTokens: 12_000, batchPrice: { input: 0.05, output: 0.25 } };
+  const model = { id: MODEL, maxTokens: 12_000, price: { input: 0.1, output: 0.5 } };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -295,29 +294,29 @@ describe("combineWithFallback", () => {
   it("skips the combine when the budget cannot cover it, without calling the model", async () => {
     mockBudgetLeft.mockResolvedValue(0);
 
-    const outcome = await combineWithFallback(env, long(), { tier: "new", model: luna, notes, priorCost: 0.01 });
+    const outcome = await combineWithRetry(env, long(), { tier: "new", model, notes, priorCost: 0.01 });
 
     expect(mockChat).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({ status: "over_budget", cost: 0.01, sent: false, reason: expect.stringMatching(/^budget: \$0\.000 left, needs ~\$/) });
   });
 
-  it("checks the budget again before the other model's combine", async () => {
+  it("checks the budget again before the second combine", async () => {
     mockBudgetLeft.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
     mockChat.mockResolvedValueOnce(reply(invented, 0.002));
 
-    const outcome = await combineWithFallback(env, long(), { tier: "new", model: luna, notes, priorCost: 0 });
+    const outcome = await combineWithRetry(env, long(), { tier: "new", model, notes, priorCost: 0 });
 
     expect(mockChat).toHaveBeenCalledTimes(1);
     expect(outcome).toMatchObject({ status: "over_budget", cost: 0.002, sent: true });
   });
 
-  it("retries a rejected combine with the other model on the same notes, and reports both charges if it is rejected too", async () => {
+  it("retries a rejected combine once on the same notes, and reports both charges if it is rejected too", async () => {
     mockChat.mockResolvedValueOnce(reply(invented, 0.002)).mockResolvedValueOnce(reply(invented, 0.03));
 
-    const outcome = await combineWithFallback(env, long(), { tier: "rewrite", model: luna, notes, priorCost: 0.01 });
+    const outcome = await combineWithRetry(env, long(), { tier: "rewrite", model, notes, priorCost: 0.01 });
 
-    expect([modelOf(0), modelOf(1)]).toEqual([LUNA, SONNET]);
-    expect(outcome).toMatchObject({ status: "rejected", model: LUNA });
+    expect([modelOf(0), modelOf(1)]).toEqual([MODEL, MODEL]);
+    expect(outcome).toMatchObject({ status: "rejected", model: MODEL });
     expect(outcome.cost).toBeCloseTo(0.042, 6);
     expect(mockRecordSpend.mock.calls.map((c) => c[1])).toEqual([0.002, 0.03]);
   });

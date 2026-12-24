@@ -25,18 +25,12 @@ export interface Env {
   CONGRESS_API_KEY: string;
   OPENROUTER_API_KEY: string;
   OPENROUTER_MODEL?: string;
-  /**
-   * Bill summaries (digest/): model for first summaries of new bills (default GPT-6 Luna, high effort, batch) and
-   * for rewrites of bills that matter (default Claude Sonnet 5). Set to change without a deploy of code.
-   */
-  DIGEST_NEW_MODEL?: string;
+  /** The OpenRouter model id that writes every bill summary (digest/models.ts). Required: there is no default. */
+  DIGEST_MODEL?: string;
   /** Cloudflare AI Gateway token (Authenticated Gateway), sent only when OPENROUTER_BASE_URL is the gateway. */
   CF_AIG_TOKEN?: string;
   /** Key for the per-day reader hash on summary feedback (http/summary-feedback.ts). */
   FEEDBACK_HASH_SECRET?: string;
-  DIGEST_REWRITE_MODEL?: string;
-  /** Anthropic API key, used only when DIGEST_REWRITE_MODEL names an Anthropic model id (digest/models.ts). */
-  ANTHROPIC_API_KEY?: string;
   /** Daily spend cap for bill summaries in US dollars (default 1). */
   DIGEST_DAILY_BUDGET_USD?: string;
   /**

@@ -18,7 +18,7 @@ export interface DigestGenerator {
   model: string;
   /** Prompt version (digest/prompt.ts PROMPT_VERSION). */
   prompt_version: string;
-  /** "new": first summary of a bill (Luna, batch). "rewrite": a bill that matters, rewritten by Sonnet. */
+  /** "new": first summary of a bill, from a batch. "rewrite": a bill that matters, written directly. */
   tier: "new" | "rewrite";
   /** Bill text version the summary read, or null when written from the CRS summary or title. */
   text_version: string | null;

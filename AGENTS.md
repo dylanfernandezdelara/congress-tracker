@@ -113,7 +113,7 @@ npm run preview   # builds web/dist + `wrangler versions upload`; prints a Previ
 - `POST /__pipeline/run/feed` (cron also runs feed + member-votes daily at 10:00 UTC)
 - `POST /__pipeline/senate-vote-menu` — admin upload of Senate LIS vote-menu XML into D1 cache (`?run_feed=1` to chain ingest); break-glass when Browser Rendering + D1 cache both fail. Daily cron uses the Worker `BROWSER` binding to fetch senate.gov after plain `fetch` 403s. Ops script: `npm run refresh:senate-menu`
 - `POST /__pipeline/purge-cache` — zone-wide Cloudflare edge cache purge (admin; also runs automatically after successful pipeline writes when `CACHE_PURGE_TOKEN` is set)
-- `POST /__pipeline/run/digest-refresh?bill=HR1234&bills=S.2` — rewrite named bills now (admin), through the same writer as the sweep (`digest/write.ts`: Sonnet, Luna for giant bills), whatever their fingerprint. Counts against the daily budget. Cap `DIGEST_REFRESH_MAX_BILLS` (25). Returns `models`, `costUsd` and per-bill `failures` (a rejected summary lists the blocking checks)
+- `POST /__pipeline/run/digest-refresh?bill=HR1234&bills=S.2` — rewrite named bills now (admin), through the same writer as the sweep (`digest/write.ts`), whatever their fingerprint. Counts against the daily budget. Cap `DIGEST_REFRESH_MAX_BILLS` (25). Returns `models`, `costUsd` and per-bill `failures` (a rejected summary lists the blocking checks)
 - `POST /__pipeline/run/session-backfill` — full-session vote backfill (admin)
 - `POST /__pipeline/run/member-votes` — ingest per-member passage votes (admin; also chained after daily feed cron)
 - `POST /__pipeline/run/process-backfill` — capped/resumable committee-process discovery + hydration (admin; re-invoke until `bills_remaining` is 0)
@@ -187,19 +187,15 @@ way they would, so summaries lead with concrete effects on people and stay stric
 - **Prompt** `digest/prompt.ts` (`PROMPT_VERSION`, v3.4; recorded on each summary). "Who it affects" groups must be named in the sources or be the direct subject of a provision, never the agency that carries the bill out. An unnumbered list (counties, agencies, programs) is never totaled: the writer names a few or says what kind, and gives a count only when the text states one. Headlines are about the change, never the vote (the page shows it beside the headline); the checks block "House votes to…"-style headlines. A resolution's preamble ("Whereas" clauses) is kept in the text the writer and the checks read, under a PREAMBLE line, and the prompt treats it like findings: the sponsor's framing, attributed ("the resolution notes…"), never stated in the summary's own voice. Bills over ~30k tokens are split along their
   own divisions/titles (`bill-text-parse.ts`), summarized per part, then combined with a "What's
   inside" breakdown. Import-free, so `scripts/digest-eval` uses the same file.
-- **Models** `digest/models.ts`: new bills → `openai/gpt-6-luna` (high effort) through OpenRouter's
-  **Batch API** (half price, usually minutes). Bills that matter (floor vote or action, reported by
-  committee, law, feed window, named in an executive post) → `anthropic/claude-sonnet-5` on the
-  normal API (OpenRouter refuses Sonnet batches). Giant bills stay on Luna at every tier. Overrides:
-  `DIGEST_NEW_MODEL`, `DIGEST_REWRITE_MODEL`. `DIGEST_REWRITE_MODEL` set to an Anthropic id (`claude-sonnet-5-5`,
-  `claude-opus-5-5`, `claude-haiku-5-5`) sends rewrites to the Anthropic API directly (`digest/anthropic-client.ts`,
-  `ANTHROPIC_API_KEY` secret, medium effort, no temperature, 8k output cap that the budget estimate assumes in full,
-  priced from usage; not through AI Gateway). Without the key, rewrites stay on OpenRouter. Production sets
-  `DIGEST_REWRITE_MODEL = "claude-sonnet-5-5"` in `[vars]` since 2026-10-17 (Dylan's pick after round 7). Not `OPENROUTER_MODEL`
-  (that one is for the free-model features: confirmations, executive links).
+- **Model** `digest/models.ts`: one OpenRouter model, `DIGEST_MODEL` in `[vars]` (both `wrangler.toml` files), writes
+  every summary. Its reasoning effort, output cap and prices are its row in `SETTINGS`; there is no default model.
+  Bills that matter (floor vote or action, reported by committee, law, feed window, named in an executive post) are
+  written first, on the normal API. The rest, and long bills, go through OpenRouter's **Batch API** (half price; hours
+  at worst) when the model has a batch variant (`batchPrice`), and directly, 4 at a time, when it has none. Not
+  `OPENROUTER_MODEL` (that one is for the free-model features: confirmations, executive links).
 - **Checks** `digest/checks.ts` run before anything is stored: a number the sources do not contain,
-  a judging word, or an empty field blocks the summary; the writer retries once with the other model
-  (Luna ↔ Sonnet; for long bills only the combine pass), and otherwise the current summary stays.
+  a judging word, or an empty field blocks the summary; the writer retries once
+  (for long bills only the combine pass), and otherwise the current summary stays.
   Warnings are kept in `generator.warnings`. A judging word passes only as a term the bill defines (bill XML's
   `<term>`, which `billXmlToText` keeps quoted), a fixed term of art ("critical health care personnel", "historic preservation"), or a capitalized proper name or short title the sources spell the same way; the same words in the summary's own voice, and findings, stay blocked.
 - **Provenance** `digest_json.generator` (worker-only, stripped from the feed): model, prompt version,
@@ -210,13 +206,13 @@ way they would, so summaries lead with concrete effects on people and stay stric
   (`pipeline/run-summary-sweep.ts`, its own `:35` cron) collects finished
   batches, discovers bills Congress.gov updated (all types, cursor in `pipeline_state`; only bills
   introduced in the last `DIGEST_NEW_BILL_DAYS` or already on the site), re-checks bills still waiting
-  on text or CRS, rewrites a few bills that matter, and sends the rest to one Luna batch. A bill whose
+  on text or CRS, rewrites a few bills that matter, and sends the rest to one batch. A bill whose
   fingerprint is unchanged costs no model call. Writers elsewhere (feed, executive hydrate, public
   laws) only queue bills. Direct (normal API) writes are capped per run (`DIGEST_SYNC_WRITES_PER_RUN`,
   and none start after 10 minutes); each paid try is counted before it is made, and after
   `DIGEST_MAX_ATTEMPTS` failed tries on the same inputs a bill is **parked** until it changes.
-  Long bills that matter go to the batch too (Luna at every tier).
-- **AI Gateway**: normal-API calls (Sonnet rewrites, direct retries, long-bill parts) go through Cloudflare
+  Long bills that matter go to the batch too.
+- **AI Gateway**: normal-API calls (bills that matter, direct retries, long-bill parts) go through Cloudflare
   AI Gateway `trackcongress` (`OPENROUTER_BASE_URL` in `[vars]`, production only; `CF_AIG_TOKEN` secret for the
   authenticated gateway, sent to the gateway only). Its log id is stored as `generator.gateway_log_id`. Batch calls
   go straight to OpenRouter and are not in the gateway logs. Gateway retries, caching, rate and spend limits stay
@@ -224,10 +220,10 @@ way they would, so summaries lead with concrete effects on people and stay stric
 - **Budget** `DIGEST_DAILY_BUDGET_USD` (set to $2 in `[vars]` since 2026-10-03; default $1 when unset), tracked in
   `pipeline_state` (`digest_spend:YYYY-MM-DD`). A batch's estimated cost counts when it is sent and
   the difference when it is collected. Over budget, the sweep waits for tomorrow. Every direct paid call (first try,
-  the other model's retry, each slice of long-bill parts, each combine) is checked against its estimate first
+  the retry, each slice of long-bill parts, each combine) is checked against its estimate first
   (`digest/cost.ts`, same formula as the batch estimate at normal-API prices); a write the budget cannot finish goes
   back to the queue with `last_error` "budget: $x left, needs ~$y", never parked. Its try is given back when nothing
-  was sent; a paid first try whose fallback the budget blocked still counts (attempts count the model's failures).
+  was sent; a paid first try whose retry the budget blocked still counts (attempts count the model's failures).
   A direct call records its estimate before each attempt goes out (the client's spend hook) and settles the attempt
   that answered to its actual charge, so a timed-out retry the provider bills, or a worker killed mid-call, still
   counts; only a refusal that generated nothing (400/401/402/403/404/413/422/429) is taken back, never 408 or a 5xx.
