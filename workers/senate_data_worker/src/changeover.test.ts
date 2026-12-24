@@ -6,7 +6,7 @@ import type { Env } from "./config";
 import { resetSchemaFlag } from "./d1/schema";
 import { handleFetch } from "./http/router";
 import { runFeedWithMemberVotes } from "./pipeline/run-feed-with-member-votes";
-import { resetSenatePlainFetchLatchForTests } from "./sources/senate-fetch";
+import * as senateFetch from "./sources/senate-fetch";
 import { sqliteD1 } from "./test/sqlite-d1";
 
 /**
@@ -168,7 +168,8 @@ afterEach(() => {
 /** The 10:00 UTC cron on `day`, in a fresh isolate. */
 async function dailyRun(day: string) {
   vi.setSystemTime(new Date(`${day}T10:00:00Z`));
-  resetSenatePlainFetchLatchForTests();
+  // #269 replaces this per-isolate latch with one per run, and drops the helper.
+  (senateFetch as { resetSenatePlainFetchLatchForTests?: () => void }).resetSenatePlainFetchLatchForTests?.();
   const result = await runFeedWithMemberVotes(env, { trigger: "scheduled" });
   // Stand-in for the hourly sweep: an undrained queue is its own /health problem, tested elsewhere.
   await env.DB.prepare("DELETE FROM digest_jobs").run();
