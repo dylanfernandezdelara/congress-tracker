@@ -1,0 +1,57 @@
+{
+  "id": "119-hr-9340",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Rep. Gabe Evans (R-CO-8)",
+    "section": "metadata",
+    "quote": "SPONSOR: Rep. Evans, Gabe [R-CO-8]",
+    "hint": "Evans"
+  },
+  "status": {
+    "fact": "Passed the House 417-3; not law; Senate motion to take it up withdrawn 2026-09-30",
+    "section": "metadata",
+    "quote": "STATUS: Passed the House — not law"
+  },
+  "amounts": [],
+  "amounts_note": "The bill has no dollar amounts.",
+  "effective": [
+    {
+      "fact": "No effective date stated. Deadlines: regulators start considering within 1 year of enactment, decide within 2 years",
+      "section": "Sec. 2(b)(1)(A)",
+      "quote": "Not later than 2 years after the date of enactment of this paragraph",
+      "hint": "(two|2) years|(one|1|a) year"
+    }
+  ],
+  "buried": [
+    {
+      "fact": "States and utilities must consider the standard and decide; the bill does not itself set rates",
+      "section": "Sec. 2(b)(1)(A)",
+      "quote": "shall complete the consideration and make the determination under section 111",
+      "hint": "consider|decide"
+    },
+    {
+      "fact": "Covers only data-center-type customers of 100 megawatts or more at one site",
+      "section": "Sec. 2(a), new para. (22)(C)",
+      "quote": "a peak electric demand of 100 megawatts or more at a single site or campus",
+      "hint": "100[- ]megawatt"
+    },
+    {
+      "fact": "The customer stays on the hook if it cancels its contract or stops buying power",
+      "section": "Sec. 2(a), new para. (22)(A)",
+      "quote": "including in the event of such large-load customer terminating a contract",
+      "hint": "cancel|terminat|leav|walk|stops? (buying|using)|back(s|ed)? out"
+    },
+    {
+      "fact": "Money or guarantees come first, before the utility builds",
+      "section": "Sec. 2(a), new para. (22)(B)",
+      "quote": "Before making any generation, transmission, or distribution upgrade",
+      "hint": "before|up ?front|assurance|guarantee"
+    },
+    {
+      "fact": "States that already adopted, held a proceeding on, or voted on a comparable standard are exempt",
+      "section": "Sec. 2(b)(1)(C)",
+      "quote": "the State legislature has voted on the implementation of the standard (or a comparable standard)",
+      "hint": "already|exempt|skip"
+    }
+  ]
+}

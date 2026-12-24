@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rank six summaries</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --ink: #1a1a1a; --soft: #666; --line: #ddd; --on: #1a1a1a; --on-ink: #fff }
+@media (prefers-color-scheme: dark) { :root { --bg: #141414; --ink: #ececec; --soft: #a0a0a0; --line: #333; --on: #ececec; --on-ink: #141414 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
+main { max-width: 640px; margin: 0 auto; padding: 24px 18px 150px }
+a { color: inherit }
+.intro { color: var(--soft); margin: 0 0 8px }
+article { border-top: 1px solid var(--line); padding: 20px 0 24px }
+article header { display: flex; align-items: center; justify-content: space-between }
+.label { font-weight: 700; font-size: 20px }
+h2 { font-size: 22px; line-height: 1.3; margin: 12px 0; text-wrap: balance }
+p { margin: 0 0 12px } ul { margin: 0 0 12px; padding-left: 22px } li { margin-bottom: 6px }
+button { font: inherit; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; cursor: pointer }
+button.on { background: var(--on); color: var(--on-ink); border-color: var(--on) }
+button:disabled { opacity: .45; cursor: default }
+footer { position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line); padding: 12px 18px calc(12px + env(safe-area-inset-bottom)) }
+footer div { max-width: 640px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+#order { flex: 1 1 100%; font-weight: 600; overflow-wrap: anywhere }
+</style>
+</head>
+<body>
+<main>
+<p>{{BILL}}</p>
+<p class="intro">Six summaries of the same bill. Tap your favorite first, then the next best, down to the sixth. Tap again to undo.</p>
+{{CARDS}}
+</main>
+<footer><div>
+<span id="order" aria-live="polite">No ranking yet</span>
+<button type="button" id="copy" disabled>Copy my ranking</button>
+<button type="button" id="clear">Start over</button>
+</div></footer>
+<script>
+const buttons = [...document.querySelectorAll('.rank')]
+const copy = document.getElementById('copy')
+let ranking = []
+try { ranking = JSON.parse(localStorage.getItem('{{STORE}}')) || [] } catch {}
+const text = () => ranking.join(' > ')
+function show() {
+  for (const b of buttons) {
+    const place = ranking.indexOf(b.dataset.label)
+    b.textContent = place < 0 ? 'Tap to rank' : 'Rank ' + (place + 1)
+    b.classList.toggle('on', place >= 0)
+    b.setAttribute('aria-pressed', String(place >= 0))
+  }
+  document.getElementById('order').textContent = ranking.length ? text() : 'No ranking yet'
+  copy.disabled = ranking.length !== buttons.length
+  copy.textContent = 'Copy my ranking'
+  try { localStorage.setItem('{{STORE}}', JSON.stringify(ranking)) } catch {}
+}
+for (const b of buttons) b.addEventListener('click', () => {
+  const l = b.dataset.label
+  ranking = ranking.includes(l) ? ranking.filter((x) => x !== l) : [...ranking, l]
+  show()
+})
+document.getElementById('clear').addEventListener('click', () => { ranking = []; show() })
+copy.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(text()) } catch {
+    const t = document.createElement('textarea'); t.value = text(); document.body.append(t); t.select(); document.execCommand('copy'); t.remove()
+  }
+  copy.textContent = 'Copied'
+})
+show()
+</script>
+</body>
+</html>

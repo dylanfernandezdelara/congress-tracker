@@ -273,6 +273,10 @@ way they would, so summaries lead with concrete effects on people and stay stric
   12–8, Muse 21–21, Luna 10–30; v3.4 beat every v4 version. Judges (v1 on round 8, v2 on round 9) agreed with his
   picks no better than chance (26–47% of decided pairs), so taste is decided by human rankings; judges only check
   facts. Reasoning models need room: Muse (8k cap) and Luna on v4 (12k) returned empty replies, so eval caps are 32k.
+- **Fresh eval (2026-12-24)** `scripts/summary-eval/`: picks one model and one short system prompt for every summary
+  (3 models x 2 prompts in `prompts.mjs`, 6 bills in `bills.json`, whole bill in one OpenRouter call, answer keys written
+  from the bill text). Order: `fetch-bills`, `check-keys`, `run --dry-run`, `run` ($3 cap), `audit`, `build-blind`,
+  `report`. Outputs go to `artifacts/summary-eval/<date>/`. It does not use the older evals below as evidence.
 - **Evals** `scripts/digest-eval/` imports the worker's prompt and checks. `npm run digest:regress`
   (free) runs the checks over saved eval outputs and fails if a reviewer-picked summary would be
   blocked. Model rounds and the calibrated judge are in the same folder.

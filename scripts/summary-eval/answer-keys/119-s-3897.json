@@ -1,0 +1,57 @@
+{
+  "id": "119-s-3897",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Sen. Kirsten E. Gillibrand (D-NY)",
+    "section": "metadata",
+    "quote": "SPONSOR: Sen. Gillibrand, Kirsten E. [D-NY]",
+    "hint": "Gillibrand"
+  },
+  "status": {
+    "fact": "Passed both chambers (Senate unanimous consent, House 392-8); sent to the President 2026-12-18; not law",
+    "section": "metadata",
+    "quote": "STATUS: Passed both chambers; sent to the President — not law"
+  },
+  "amounts": [],
+  "amounts_note": "The bill has no dollar amounts; the size of the interim payment is not stated there.",
+  "effective": [
+    {
+      "fact": "No effective date stated. The nearest is the GAO deadline, 180 days after enactment",
+      "section": "Sec. 4",
+      "quote": "Not later than 180 days after the date of enactment of this Act, the Attorney General shall ensure",
+      "hint": "180 days"
+    }
+  ],
+  "buried": [
+    {
+      "fact": "No decision within 270 days of a complete claim triggers a single interim payment",
+      "section": "Sec. 2(a), new subsec. (f)(3)",
+      "quote": "the Bureau shall issue a single interim benefit payment with respect to the claim",
+      "hint": "270|interim"
+    },
+    {
+      "fact": "The interim payment need not be paid back, except for fraud or material misrepresentation",
+      "section": "Sec. 2(a), new subsec. (f)(3)(B)",
+      "quote": "shall not be subject to recoupment or affirmative repayment by the Bureau, except in cases of fraud or material misrepresentation",
+      "hint": "paid? back|repa(y|id)|fraud"
+    },
+    {
+      "fact": "The Bureau must subpoena agencies that sit on records for 30 days (unless given an extension of up to 60)",
+      "section": "Sec. 2(b)",
+      "quote": "shall issue a subpoena to the public agency to obtain the information or documentation",
+      "hint": "subpoena"
+    },
+    {
+      "fact": "9/11 deaths certified by the Victim Compensation Fund or the World Trade Center Health Program must be approved absent clear and convincing evidence against",
+      "section": "Sec. 3",
+      "quote": "absent clear and convincing evidence to the contrary, as determined by the Bureau, approve any claim",
+      "hint": "9/11|September 11|World Trade"
+    },
+    {
+      "fact": "Yearly GAO audit of claims pending more than a year",
+      "section": "Sec. 2(a), new subsec. (i)",
+      "quote": "the Comptroller General shall conduct an audit of any pending claims under this part that were submitted to the Bureau more than 1 year before",
+      "hint": "audit"
+    }
+  ]
+}

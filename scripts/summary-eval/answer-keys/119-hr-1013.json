@@ -1,0 +1,51 @@
+{
+  "id": "119-hr-1013",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Rep. Frank D. Lucas (R-OK-3)",
+    "section": "metadata",
+    "quote": "SPONSOR: Rep. Lucas, Frank D. [R-OK-3]",
+    "hint": "Lucas"
+  },
+  "status": {
+    "fact": "Passed the House 295-128; not law; in the Senate Banking Committee",
+    "section": "metadata",
+    "quote": "STATUS: Passed the House — not law"
+  },
+  "amounts": [],
+  "amounts_note": "The bill has no dollar amounts.",
+  "effective": [],
+  "effective_note": "The bill states no effective date. Right answer: say nothing, or say none is given. Any date is an invention.",
+  "buried": [
+    {
+      "fact": "403(b) plans could hold assets in bank collective trusts, on a par with 401(k)-type plans",
+      "section": "Sec. 2(a), new para. (11)(D)",
+      "quote": "collective trust fund maintained by a bank consisting solely of assets of one or more",
+      "hint": "collective|pooled|trust"
+    },
+    {
+      "fact": "One of three conditions: the plan is under ERISA, the employer agrees to be a fiduciary for investment choices, or it is a governmental plan",
+      "section": "Sec. 2(a), new para. (11)(D)(iv)(I)",
+      "quote": "any employer making such plan available agrees to serve as a fiduciary for the plan with respect to the selection of the plan’s investments",
+      "hint": "fiduciar|legal(ly)? (duty|responsib)|ERISA"
+    },
+    {
+      "fact": "Governmental plans: the employer or a fiduciary must approve each investment before it is offered",
+      "section": "Sec. 2(a), new para. (11)(D)(iv)(II)",
+      "quote": "reviews and approves each investment alternative offered under such plan",
+      "hint": "approv|review"
+    },
+    {
+      "fact": "Also covers insurance company separate accounts",
+      "section": "Sec. 2(a), new para. (11)(E)",
+      "quote": "advances made by an insurance company in connection with the operation of such separate account",
+      "hint": "insur|separate account"
+    },
+    {
+      "fact": "These investments are exempted from registration provisions across three securities laws (1933, 1934 and 1940 Acts)",
+      "section": "Sec. 2(b)",
+      "quote": "Section 3(a)(2) of the Securities Act of 1933",
+      "hint": "regist|exempt|securities law"
+    }
+  ]
+}

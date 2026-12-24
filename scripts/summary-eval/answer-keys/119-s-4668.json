@@ -1,0 +1,108 @@
+{
+  "id": "119-s-4668",
+  "written": "2026-12-24, from the source text, before any model output existed",
+  "sponsor": {
+    "fact": "Sen. Ted Cruz (R-TX)",
+    "section": "metadata",
+    "quote": "SPONSOR: Sen. Cruz, Ted [R-TX]",
+    "hint": "Cruz"
+  },
+  "status": {
+    "fact": "Passed both chambers (Senate 77-22, House 218-205, Senate agreed to House changes 71-27); not law",
+    "section": "metadata",
+    "quote": "STATUS: Passed the House and the Senate — not law"
+  },
+  "amounts": [
+    {
+      "fact": "Athletes must report NIL deals over $600 (within 5 days)",
+      "section": "Sec. 101(b)(1)(A)",
+      "quote": "not later than 5 days after entering into a name, image, and likeness agreement, the terms of any such agreement, including the amount and source, that exceeds $600 in value"
+    },
+    {
+      "fact": "Schools may go up to $22.5 million a year over the revenue share cap to retain athletes who have played a full season there",
+      "section": "Sec. 114(a)(2)(A)",
+      "quote": "an institution may exceed the revenue share cap by not more than $22,500,000 per academic year for the purpose of retaining a student athlete"
+    },
+    {
+      "fact": "Up to $5 million more a year for athletes in non-revenue sports, including women's and Olympic sports",
+      "section": "Sec. 114(a)(2)(B)(i)",
+      "quote": "by up to an additional $5,000,000 per academic year"
+    },
+    {
+      "fact": "Post-eligibility medical fund of at least $60 million, capped at $200 million",
+      "section": "Sec. 106(b)(2)",
+      "quote": "is funded at an amount that totals not less than $60,000,000 on the first day of each academic year"
+    },
+    {
+      "fact": "Coach pay above $500,000 may come only from sports revenue or athletic donations, at schools with over $80 million in athletics revenue",
+      "section": "Sec. 114(e)",
+      "quote": "may not compensate or otherwise provide or promise any type of payment or benefit of more than $500,000 to any coach"
+    },
+    {
+      "fact": "$180 million a year authorized, fiscal 2027-2032, for HBCU broadband and sports media",
+      "section": "Sec. 307",
+      "quote": "There is authorized to be appropriated to carry out this title $180,000,000 for each of fiscal years 2027 through 2032."
+    },
+    {
+      "fact": "Agent fee cap: 5 percent of an endorsement contract",
+      "section": "Sec. 102(a)(2)",
+      "quote": "charge a student athlete a fee in connection with an endorsement contract that exceeds 5 percent of the value of the endorsement contract"
+    }
+  ],
+  "effective": [
+    {
+      "fact": "No single effective date. The cap-circumvention ban and the sponsor/vendor certification rules apply from January 1, 2028",
+      "section": "Sec. 123(d)(1)",
+      "quote": "The prohibitions and requirements of subsections (a)(1)(A) and (c) of section 114 shall apply beginning on January 1, 2028.",
+      "hint": "January 1, 2028|2028"
+    },
+    {
+      "fact": "International-athlete limit starts July 1, 2029",
+      "section": "Sec. 128(b)",
+      "quote": "The amendment made by this section shall take effect on July 1, 2029, and shall apply with respect to academic year 2029–2030",
+      "hint": "2029"
+    },
+    {
+      "fact": "Student athletic-fee disclosure takes effect July 1, 2028",
+      "section": "Sec. 130(b)(2)",
+      "quote": "The amendments made by paragraph (1) shall take effect on July 1, 2028"
+    },
+    {
+      "fact": "Retention fund lasts nine years",
+      "section": "Sec. 114(a)(2)(C)",
+      "quote": "shall apply only during the nine-year period beginning on the date of the enactment of this Act"
+    }
+  ],
+  "buried": [
+    {
+      "fact": "From mid-2029, at most 20 percent of a varsity roster may be international athletes",
+      "section": "Sec. 128(a)",
+      "quote": "ensure that no more than 20 percent of the student athletes on the official roster of such varsity sports team are international student athletes",
+      "hint": "20 percent|20%"
+    },
+    {
+      "fact": "A free local broadcast option for football and basketball games in the schools' home markets, a condition of the pooled TV-rights antitrust exemption",
+      "section": "Sec. 204",
+      "quote": "to carry a live intercollegiate athletic competition without charge to viewers within the local designated market area",
+      "hint": "free|without charge|no charge|local (TV|broadcast|outlet|market)"
+    },
+    {
+      "fact": "Schools must cover injured athletes' out-of-pocket medical costs for five years after they finish playing (Division I)",
+      "section": "Sec. 106(a)(2)",
+      "quote": "for the 5-year period beginning on the day after the last intercollegiate competition for the student athlete, the cost of all out-of-pocket medical expenses",
+      "hint": "(five|5)[- ]year|(five|5) years"
+    },
+    {
+      "fact": "A football head coach or coordinator who leaves mid-season cannot coach another top-division team until the season ends",
+      "section": "Sec. 110",
+      "quote": "is ineligible to participate in intercollegiate athletic competition for intercollegiate football as head coach for the hiring institution through the conclusion of the competitive season",
+      "hint": "mid-season|midseason|same season|coach"
+    },
+    {
+      "fact": "$180 million a year authorized for HBCU broadband and sports media",
+      "section": "Sec. 307",
+      "quote": "There is authorized to be appropriated to carry out this title $180,000,000 for each of fiscal years 2027 through 2032.",
+      "hint": "HBCU|Black college"
+    }
+  ]
+}
