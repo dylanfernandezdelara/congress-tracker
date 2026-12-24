@@ -238,8 +238,8 @@ export default function Home() {
   const floorChrome = timelineFloorChrome({
     items,
     chamber,
-    houseLast: session.data?.house.date_range.last,
-    senateLast: session.data?.senate.date_range.last,
+    houseLast: session.data?.house.latest_passage_vote_date,
+    senateLast: session.data?.senate.latest_passage_vote_date,
     confirmationVoteDates: (recentConfirmations.data?.confirmations ?? []).map((item) => item.vote_date),
     through: searchQuery || advancedCount > 0 ? 'page' : 'session',
   })

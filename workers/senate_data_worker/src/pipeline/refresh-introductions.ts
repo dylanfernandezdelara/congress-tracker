@@ -1,3 +1,5 @@
+import { isOpeningWindow } from "../../../../shared/congress-session.mjs";
+import { HttpResponseError } from "../sources/http";
 import type { Env } from "../config";
 import { getDigest, upsertDigest } from "../d1/digests";
 import { upsertLifecycle, type LifecycleBillRow } from "../d1/lifecycle";
@@ -37,6 +39,11 @@ export async function persistRecentIntroductions(
   try {
     listed = await fetchRecentIntroducedBills(env, congress);
   } catch (err: unknown) {
+    if (err instanceof HttpResponseError && err.status === 404 && isOpeningWindow({ congress, session: 1 })) {
+      // Congress.gov has no bill list for the new Congress yet.
+      console.log(JSON.stringify({ event: "intro_list_not_started", trigger, congress }));
+      return { bills: [], discovered: 0, persisted: 0, warnings };
+    }
     const message = err instanceof Error ? err.message : String(err);
     warnings.push(`Intro list failed: ${message}`);
     console.warn(

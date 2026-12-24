@@ -28,9 +28,11 @@ export function sqliteD1(dbPath: string): D1Database {
   };
   return {
     prepare: (sql: string) => statement(sql),
-    batch: async (stmts: Array<{ run: () => Promise<unknown> }>) => {
-      for (const s of stmts) await s.run();
-      return [];
+    // One process for the whole batch, as one transaction (as D1 does); stdin, because a batch can exceed argv limits.
+    batch: async (stmts: Array<{ bound: string }>) => {
+      const input = `BEGIN;\n${stmts.map((s) => `${s.bound};`).join("\n")}\nCOMMIT;\n`;
+      execFileSync("sqlite3", ["-bail", dbPath], { input, encoding: "utf8" });
+      return stmts.map(() => ({ success: true, results: [] }));
     },
   } as unknown as D1Database;
 }

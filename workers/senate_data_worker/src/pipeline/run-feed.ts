@@ -6,7 +6,7 @@ import {
   VOTE_LOOKBACK_DAYS,
 } from "../constants";
 import type { Env } from "../config";
-import { congressNumber } from "../config";
+import { activeCongresses, activeSessions, congressNumber } from "../config";
 import {
   recordFeedPipelineFailure,
   recordFeedPipelineSuccess,
@@ -20,7 +20,7 @@ import {
   selectFeedBills,
   selectRecentVotedBills,
 } from "../d1/votes";
-import { ensureMemberRoster } from "./ensure-member-roster";
+import { runMembersRosterPipeline } from "./run-members-roster";
 import { fetchRecentPublicLaws, lookbackStartIso } from "../sources/congress-client";
 import type { PublicLawRecord } from "../sources/public-laws";
 import { ingestPassageVotesByChamber } from "./ingest-chambers";
@@ -70,7 +70,9 @@ export async function runFeedPipeline(
 
   try {
     try {
-      await ensureMemberRoster(env);
+      // Daily, so departures and newly sworn members show up; until Congress.gov lists the new Congress it throws
+      // on the short list and the stored roster stays.
+      if (env.CONGRESS_API_KEY?.trim()) await runMembersRosterPipeline(env);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(
@@ -84,10 +86,12 @@ export async function runFeedPipeline(
 
     const lookback = lookbackStartIso(VOTE_LOOKBACK_DAYS);
     const congress = congressNumber(env);
-    const knownVoteKeys = await selectExistingVoteKeys(env.DB, lookback, congress);
+    const knownVoteKeys = await selectExistingVoteKeys(env.DB, lookback);
 
     const { house: houseResult, senate: senateResult, chamberWarnings } =
-      await ingestPassageVotesByChamber(env, lookback, knownVoteKeys);
+      await ingestPassageVotesByChamber(env, lookback, knownVoteKeys, {
+        sessions: activeSessions(env),
+      });
 
     if (chamberWarnings.length > 0) {
       console.warn(
@@ -184,20 +188,24 @@ export async function runFeedPipeline(
       );
     }
 
-    let publicLaws: PublicLawRecord[] = [];
+    const publicLaws: PublicLawRecord[] = [];
     const publicLawWarnings: string[] = [];
-    try {
-      publicLaws = await fetchRecentPublicLaws(env, congress);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      publicLawWarnings.push(message);
-      console.warn(
-        JSON.stringify({
-          event: "feed_pipeline_public_laws_list_failed",
-          trigger,
-          error: message,
-        })
-      );
+    // Bills of the last Congress can still be signed in January.
+    for (const lawCongress of activeCongresses(env)) {
+      try {
+        publicLaws.push(...(await fetchRecentPublicLaws(env, lawCongress)));
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        publicLawWarnings.push(message);
+        console.warn(
+          JSON.stringify({
+            event: "feed_pipeline_public_laws_list_failed",
+            trigger,
+            congress: lawCongress,
+            error: message,
+          })
+        );
+      }
     }
 
     const lifecycleResult = await refreshBillLifecycles(env, bills, trigger);

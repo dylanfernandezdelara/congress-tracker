@@ -64,3 +64,19 @@ export function isSenateVoteMenuXml(
   const voteNumbers = [...trimmed.matchAll(/<vote_number>\s*(\d+)\s*<\/vote_number>/gi)];
   return voteNumbers.length >= 1;
 }
+
+/**
+ * True when senate.gov answered for a session that has no votes yet. Seen 2026-12-24: `vote_menu_120_1.xml` already
+ * existed and served the 119th Congress's menu. Also an empty menu, or the site's "file not found" page.
+ */
+export function isSenateVoteMenuNotStarted(
+  body: string,
+  target: { congress: number; session: number }
+): boolean {
+  if (/404 Error Page/i.test(body)) return true;
+  if (!/<vote_summary(?:\s[^>]*)?>/i.test(body)) return false;
+  const congress = Number.parseInt(body.match(/<congress>\s*(\d+)/i)?.[1] ?? "", 10);
+  const session = Number.parseInt(body.match(/<session>\s*(\d+)/i)?.[1] ?? "", 10);
+  if (congress === target.congress && session === target.session) return !body.includes("<vote>");
+  return congress < target.congress || (congress === target.congress && session < target.session);
+}

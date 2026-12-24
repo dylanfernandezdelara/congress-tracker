@@ -1,6 +1,6 @@
 /** Whether an individual seat is on the ballot in the current Congress cycle. */
 
-import { isSenateClass2State } from './senate-class'
+import { stateHasSenateClass } from './senate-class'
 import type { StatsChamber } from './stats-api-types'
 
 /** Proportional fallback when exact senator class is unavailable. */
@@ -49,7 +49,8 @@ export function buildSeatOnBallotFlags(
   chamber: StatsChamber,
   seatParties: string[],
   seatsUpForElection: number,
-  memberStates?: (string | null)[]
+  memberStates?: (string | null)[],
+  senateClass: 1 | 2 | 3 = 2
 ): boolean[] {
   if (chamber === 'House') {
     return seatParties.map(() => true)
@@ -58,7 +59,7 @@ export function buildSeatOnBallotFlags(
   if (memberStates && memberStates.length === seatParties.length) {
     const hasStateData = memberStates.some((state) => Boolean(state?.trim()))
     if (hasStateData) {
-      return memberStates.map((state) => isSenateClass2State(state))
+      return memberStates.map((state) => stateHasSenateClass(state, senateClass))
     }
   }
 

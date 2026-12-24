@@ -53,7 +53,7 @@ describe("selectExistingVoteKeys", () => {
       { chamber: "Senate", congress: 119, session: 2, roll_number: 163 },
     ]);
 
-    const keys = await selectExistingVoteKeys(db, "2026-05-01", 119);
+    const keys = await selectExistingVoteKeys(db, "2026-05-01");
 
     expect(keys).toEqual(
       new Set(["House:119:2:10", "House:119:2:11", "Senate:119:2:163"])
@@ -67,7 +67,7 @@ describe("selectExistingVoteKeys", () => {
   it("treats question-less non-passage stubs as unknown so they are refilled once", async () => {
     const { db, preparedSql } = createMockDb([]);
 
-    await selectExistingVoteKeys(db, "2026-05-01", 119);
+    await selectExistingVoteKeys(db, "2026-05-01");
 
     const selectSql = preparedSql.find((sql) => sql.includes("FROM votes"))!;
     expect(selectSql).toMatch(/TRIM\(question\)\s*<>\s*''/);

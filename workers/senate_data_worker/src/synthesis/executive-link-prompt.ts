@@ -17,6 +17,10 @@ export function buildExecutiveLinkPrompt(params: {
           .join("\n")
       : "(none indexed yet — still link any bill the post clearly references)";
 
+  const earlier = params.catalog.some((bill) => bill.congress !== params.congress)
+    ? `, except a tracked bill listed above under an earlier Congress: use the Congress shown there when the post is about that bill`
+    : "";
+
   return `You analyze U.S. presidential Truth Social posts for impact on congressional legislation.
 
 TASK: Read the post below and decide which bills from the ${params.congress}th Congress it affects — by explicit bill number, nickname, policy area, or conditional dependency (e.g. "won't sign X until Y passes").
@@ -47,7 +51,7 @@ Return ONLY valid JSON:
 }
 
 Rules:
-- congress must be ${params.congress} for every linked bill
+- congress must be ${params.congress} for every linked bill${earlier}
 - type is HR, S, HRES, SRES, HJRES, or SJRES (uppercase)
 - role: primary | conditional | related | mentioned
 - Use "conditional" when action on one bill depends on another passing

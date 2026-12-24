@@ -3,7 +3,7 @@ import {
   LIFECYCLE_RECHECK_LAWS_UPDATED_BEFORE,
   LIFECYCLE_RECHECKS_PER_RUN,
 } from "../constants";
-import { congressNumber, type Env } from "../config";
+import { activeCongresses, congressNumber, type Env } from "../config";
 import {
   clearLifecycleEnactment,
   getLifecyclesForBills,
@@ -73,11 +73,12 @@ export async function refreshBillLifecycles(
   let skipped = 0;
   const warnings: string[] = [];
 
-  const presentedPending = await selectPresentedPendingLifecycleBills(
-    env.DB,
-    congressNumber(env),
-    LIFECYCLE_MAX_REFRESHES_PER_RUN
-  );
+  const presentedPending: LifecycleBillRow[] = [];
+  for (const congress of activeCongresses(env)) {
+    presentedPending.push(
+      ...(await selectPresentedPendingLifecycleBills(env.DB, congress, LIFECYCLE_MAX_REFRESHES_PER_RUN))
+    );
+  }
   const staleLaws = await selectLawsUpdatedBefore(
     env.DB,
     congressNumber(env),

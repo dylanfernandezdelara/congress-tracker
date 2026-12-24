@@ -42,13 +42,11 @@ try {
 
   const devVars = readFileSync(join(workerDir, ".dev.vars"), "utf8");
   const devVar = (name) => devVars.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1]?.trim().replace(/^"|"$/g, "");
-  const toml = readFileSync(join(workerDir, "wrangler.toml"), "utf8");
-  const tomlVar = (name) => toml.match(new RegExp(`^${name} = "([^"]*)"`, "m"))?.[1];
   const apiKey = devVar("CONGRESS_API_KEY");
   if (!apiKey) throw new Error("CONGRESS_API_KEY missing from .dev.vars");
 
   const db = remoteD1({ apply, tmp });
-  const env = { DB: db, CONGRESS: tomlVar("CONGRESS"), SESSION: tomlVar("SESSION"), CONGRESS_API_KEY: apiKey };
+  const env = { DB: db, CONGRESS_API_KEY: apiKey };
   const started = Date.now();
   const result = await tasks[task](env, { apply, limit });
   await db.flush();

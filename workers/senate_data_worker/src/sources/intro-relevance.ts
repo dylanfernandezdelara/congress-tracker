@@ -91,6 +91,8 @@ const VANITY_POLICY_AREAS = new Set([
 
 /** House “For the relief of …” and Senate “A bill for the relief of …”. */
 const PRIVATE_RELIEF = /^(?:(?:a bill|an act)\s+)?for the relief of\b/i;
+/** Low numbers held back at the start of a Congress: "Reserved for the Speaker." */
+const RESERVED_NUMBER = /^reserved for the\b/i;
 const GOLD_MEDAL = /congressional gold medal/i;
 const GOLD_MEDAL_ACT = /gold medal act\b/i;
 const COMMEMORATIVE_TOKEN = /commemorative (coin|medal|stamp)/i;
@@ -167,6 +169,7 @@ export function isJunkIntroTitle(title: string | null): boolean {
   if (!title) return false;
   const trimmed = title.trim();
   if (PRIVATE_RELIEF.test(trimmed)) return true;
+  if (RESERVED_NUMBER.test(trimmed)) return true;
   if (isPostalFacilityNamingTitle(trimmed)) return true;
   if (isOnlyCommemorativeHonor(trimmed)) return true;
   if (isOnlyCongressionalGoldMedal(trimmed)) return true;

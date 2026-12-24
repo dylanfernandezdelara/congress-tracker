@@ -125,7 +125,7 @@ async function processExecutiveStatus(
   });
   const guarded =
     (llmResult ? applyExecutiveLinkGuardrails(status.text, llmResult, catalog, congress) : null) ??
-    buildExplicitRefExecutiveLink(status.text, congress);
+    buildExplicitRefExecutiveLink(status.text, congress, catalog);
 
   if (!guarded) {
     await upsertExecutivePost(env.DB, {

@@ -92,7 +92,7 @@ describe("senateWaitingFromFeed", () => {
           stages: [],
         },
       }),
-    ]);
+    ], 119);
 
     expect(waiting).toHaveLength(1);
     expect(waiting[0]).toMatchObject({
@@ -146,7 +146,7 @@ describe("senateWaitingFromFeed", () => {
           ],
         },
       }),
-    ]);
+    ], 119);
 
     expect(waiting).toHaveLength(1);
     expect(waiting[0]).toMatchObject({ bill_type: "HRES", bill_number: 12 });

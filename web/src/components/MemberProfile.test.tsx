@@ -524,7 +524,7 @@ describe('MemberProfile', () => {
       ).toBeInTheDocument()
     })
     expect(screen.queryByRole('region', { name: 'Sponsored bills' })).not.toBeInTheDocument()
-    expect(screen.queryByText('No sponsored bills in this Congress')).not.toBeInTheDocument()
+    expect(screen.queryByText('No sponsored bills yet')).not.toBeInTheDocument()
   })
 
   it('shows a muted empty line when votes exist but there are no sponsored bills', async () => {
@@ -537,7 +537,7 @@ describe('MemberProfile', () => {
     renderProfile(<MemberProfile open seed={seed} selectionKey={1} onClose={() => undefined} />)
 
     await waitFor(() => {
-      expect(screen.getByText('No sponsored bills in this Congress')).toBeInTheDocument()
+      expect(screen.getByText('No sponsored bills yet')).toBeInTheDocument()
     })
     expect(screen.queryByText('5 of 23')).not.toBeInTheDocument()
   })
@@ -713,6 +713,6 @@ describe('MemberProfile', () => {
       expect(screen.getByRole('dialog', { name: 'Brian Fitzpatrick' })).toBeInTheDocument()
     })
     expect(screen.getByText('S. 2')).toBeInTheDocument()
-    expect(screen.getByText('No sponsored bills in this Congress')).toBeInTheDocument()
+    expect(screen.getByText('No sponsored bills yet')).toBeInTheDocument()
   })
 })

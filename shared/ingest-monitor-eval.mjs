@@ -36,8 +36,19 @@ export function isIngestTruncationWarning(warning) {
   return /ingest truncated:/i.test(warning);
 }
 
+/** A new session's Senate menu could not be read and never has been: likely no vote yet (sources/senate-votes.ts). */
+export const NEW_SESSION_MENU_UNREADABLE = "Senate vote menu for the new session not readable yet";
+
+export function isNewSessionMenuWarning(warning) {
+  return warning.startsWith(NEW_SESSION_MENU_UNREADABLE);
+}
+
 /** Allowlist: anything else (hard skip, source-ahead, unknown) fails closed. */
-const DEGRADED_CHAMBER_WARNING = [isSenateCacheFallbackWarning, isIngestTruncationWarning];
+const DEGRADED_CHAMBER_WARNING = [
+  isSenateCacheFallbackWarning,
+  isIngestTruncationWarning,
+  isNewSessionMenuWarning,
+];
 
 export function isDegradedChamberWarning(warning) {
   return DEGRADED_CHAMBER_WARNING.some((test) => test(warning));

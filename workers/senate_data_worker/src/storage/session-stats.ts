@@ -20,6 +20,7 @@ function emptyChamberStats(): ChamberStats {
     closest_margin: 0,
     date_range: { first: null, last: null },
     coverage_days: 0,
+    latest_passage_vote_date: null,
   };
 }
 
@@ -31,8 +32,8 @@ function coverageDays(first: string | null, last: string | null): number {
   return Math.max(1, Math.round((end - start) / 86_400_000) + 1);
 }
 
-function rowToStats(row: ChamberAggRow | undefined): ChamberStats {
-  if (!row) return emptyChamberStats();
+function rowToStats(row: ChamberAggRow | undefined, latest: string | null): ChamberStats {
+  if (!row) return { ...emptyChamberStats(), latest_passage_vote_date: latest };
   const dateRange: DateRange = {
     first: row.first_date,
     last: row.last_date,
@@ -44,6 +45,7 @@ function rowToStats(row: ChamberAggRow | undefined): ChamberStats {
     closest_margin: row.closest_margin ?? 0,
     date_range: dateRange,
     coverage_days: coverageDays(row.first_date, row.last_date),
+    latest_passage_vote_date: latest,
   };
 }
 
@@ -57,7 +59,7 @@ export async function buildSessionStats(
   composition: Awaited<ReturnType<typeof buildChamberComposition>>;
 }> {
   await ensureSchema(db);
-  const [{ results }, compositionResult] = await Promise.all([
+  const [{ results }, compositionResult, latestRows] = await Promise.all([
     db
       .prepare(
         `SELECT chamber,
@@ -74,13 +76,19 @@ export async function buildSessionStats(
       .bind(congress, session)
       .all<ChamberAggRow>(),
     buildChamberComposition(db, congress, session).catch(() => emptyChamberComposition(congress)),
+    // Across sessions: early in a new one the last floor vote was in the session before.
+    db
+      .prepare(`SELECT chamber, MAX(vote_date) AS latest FROM votes WHERE is_passage = 1 GROUP BY chamber`)
+      .bind()
+      .all<{ chamber: string; latest: string | null }>(),
   ]);
   const composition = compositionResult;
 
   const byChamber = new Map((results ?? []).map((r) => [r.chamber, r]));
+  const latest = new Map((latestRows.results ?? []).map((r) => [r.chamber, r.latest]));
   return {
-    house: rowToStats(byChamber.get("House")),
-    senate: rowToStats(byChamber.get("Senate")),
+    house: rowToStats(byChamber.get("House"), latest.get("House") ?? null),
+    senate: rowToStats(byChamber.get("Senate"), latest.get("Senate") ?? null),
     composition,
   };
 }

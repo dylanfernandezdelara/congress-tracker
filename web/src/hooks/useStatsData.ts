@@ -7,7 +7,7 @@ import {
   fetchTightnessStats,
 } from '../api/client'
 import type {
-  DefectorEntry,
+  DefectorsResponse,
   PortfolioMovers,
   SessionStatsResponse,
   TightnessStatsResponse,
@@ -82,13 +82,13 @@ export function useStatsData(options: UseStatsDataOptions = {}) {
     mapError: () => "Couldn't load vote tightness.",
   })
 
-  const defectors = useAsyncData<ChamberPair<DefectorEntry[]>>({
+  const defectors = useAsyncData<ChamberPair<DefectorsResponse | null>>({
     deps: [retryKey],
     enabled,
     load: () =>
-      bothChambers<DefectorEntry[]>(
-        async (chamber) => (await fetchDefectors(chamber)).defectors,
-        [],
+      bothChambers<DefectorsResponse | null>(
+        fetchDefectors,
+        null,
         'Defectors unavailable',
       ),
     mapError: () => "Couldn't load defectors.",

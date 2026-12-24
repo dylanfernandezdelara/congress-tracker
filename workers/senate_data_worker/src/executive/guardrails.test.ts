@@ -75,3 +75,29 @@ describe("applyExecutiveLinkGuardrails", () => {
     });
   });
 });
+
+describe("in January of a new Congress", () => {
+  const tracked = [
+    { congress: 119, type: "HR", number: 6644, title: "Housing", headline: null, policy_area: null },
+  ];
+  const linked = (text: string) =>
+    buildExplicitRefExecutiveLink(text, 120, tracked)?.linked_bills.map((b) => `${b.congress}-${b.type}-${b.number}`);
+
+  it("reads a bare number as the old bill only when that is the one tracked", () => {
+    expect(linked("I will sign H.R. 6644 today")).toEqual(["119-HR-6644"]);
+    expect(linked("Pass H.R. 1 now")).toEqual(["120-HR-1"]);
+  });
+
+  it("keeps a model link to a tracked 119th bill and drops an untracked one", () => {
+    const link = (number: number) => ({
+      congress: 119, type: "HR", number, role: "primary" as const, confidence: 0.9, rationale: "r",
+    });
+    const result = applyExecutiveLinkGuardrails(
+      "The housing bill is on my desk",
+      { linked_bills: [link(6644), link(9999)], banner_summary: "s", informal: true },
+      tracked,
+      120
+    );
+    expect(result?.linked_bills.map((b) => b.number)).toEqual([6644]);
+  });
+});

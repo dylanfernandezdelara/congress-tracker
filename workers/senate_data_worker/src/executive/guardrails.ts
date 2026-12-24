@@ -81,6 +81,16 @@ function isSecureAmericaConfusion(postText: string, link: ExecutiveBillLink): bo
   return false;
 }
 
+/**
+ * A bare "H.R. 4784" means the current Congress, unless only an earlier Congress's bill of that number is tracked
+ * (January posts about bills passed in December).
+ */
+function resolveTrackedCongress(ref: BillRef, catalog: ExecutiveCatalogBill[]): BillRef {
+  const matches = catalog.filter((b) => b.type === ref.type && b.number === ref.number);
+  if (matches.length === 0 || matches.some((b) => b.congress === ref.congress)) return ref;
+  return { ...ref, congress: matches[0]!.congress };
+}
+
 export function applyExecutiveLinkGuardrails(
   postText: string,
   llm: ExecutiveLinkLlmResult,
@@ -88,7 +98,7 @@ export function applyExecutiveLinkGuardrails(
   congress: number
 ): ExecutiveLinkLlmResult | null {
   const filtered = llm.linked_bills.filter((link) => {
-    if (link.congress !== congress) return false;
+    if (link.congress !== congress && !catalog.some((b) => billRefKey(b) === billRefKey(link))) return false;
     if (link.confidence < EXECUTIVE_LINK_MIN_CONFIDENCE) return false;
     if (!VALID_ROLES.includes(link.role)) return false;
     if (isSecureAmericaConfusion(postText, link)) return false;
@@ -96,10 +106,10 @@ export function applyExecutiveLinkGuardrails(
     return true;
   });
 
-  const explicit = extractExplicitBillRefs(postText, congress);
+  const explicit = extractExplicitBillRefs(postText, congress).map((ref) => resolveTrackedCongress(ref, catalog));
   for (const ref of explicit) {
-    const key = billRefKey(ref);
-    if (!filtered.some((l) => billRefKey(l) === key)) {
+    // Same number already linked (in either Congress): the model had the post's context to pick one.
+    if (!filtered.some((l) => l.type === ref.type && l.number === ref.number)) {
       filtered.push({
         congress: ref.congress,
         type: ref.type,
@@ -138,9 +148,10 @@ export function applyExecutiveLinkGuardrails(
 /** Fallback when LLM is unavailable: link only explicit H.R./S. numbers in the post. */
 export function buildExplicitRefExecutiveLink(
   postText: string,
-  congress: number
+  congress: number,
+  catalog: ExecutiveCatalogBill[] = []
 ): ExecutiveLinkLlmResult | null {
-  const explicit = extractExplicitBillRefs(postText, congress);
+  const explicit = extractExplicitBillRefs(postText, congress).map((ref) => resolveTrackedCongress(ref, catalog));
   if (explicit.length === 0) return null;
 
   const linked_bills = explicit.map((ref, index) => ({
@@ -156,7 +167,7 @@ export function buildExplicitRefExecutiveLink(
   return applyExecutiveLinkGuardrails(
     postText,
     { linked_bills, banner_summary: summary, informal: true },
-    [],
+    catalog,
     congress
   );
 }

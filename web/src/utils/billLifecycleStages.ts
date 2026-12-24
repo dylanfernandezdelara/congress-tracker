@@ -137,7 +137,8 @@ function unsignedLawDate(lifecycle: BillLifecycle): string | null {
 function formatDeadlineDetail(dayOfTen: number | null, becomesLawOn: string | null): string {
   const dayPart = formatTenDayProgress(dayOfTen)
   if (!becomesLawOn) {
-    return `${dayPart} — becomes law if unsigned`
+    // Its Congress ends inside the ten days, so no signature means no law.
+    return `${dayPart} — becomes law only if signed, because its Congress ends before day 10`
   }
   return `${dayPart} — becomes law ${becomesLawOn} if unsigned`
 }

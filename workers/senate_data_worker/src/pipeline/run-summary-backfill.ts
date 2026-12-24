@@ -50,14 +50,14 @@ function daysFor(env: Env, luna: number, sonnet: number): number {
 /**
  * Summaries for bills written before the current writer. Dry run by default: it only counts and estimates.
  * - scope "site": bills already on the site without a current summary, queued now (the sweep writes them).
- * - scope "congress": every bill of the current Congress; the sweep walks Congress.gov a page per run.
+ * - scope "congress": every bill of the Congress (the current one unless `congress` is given); the sweep walks Congress.gov a page per run.
  * Spend still goes through the sweep's daily budget and caps.
  */
 export async function runSummaryBackfill(
   env: Env,
-  options: { scope: "site" | "congress"; apply: boolean; limit?: number; now?: Date }
+  options: { scope: "site" | "congress"; apply: boolean; limit?: number; now?: Date; congress?: number }
 ): Promise<BackfillPlan> {
-  const congress = congressNumber(env);
+  const congress = options.congress ?? congressNumber(env);
   const site = await selectBackfillSiteBills(env.DB, congress);
   const notes: string[] = [];
 

@@ -1,4 +1,6 @@
 import { EXECUTIVE_SIGNAL_LOOKBACK_DAYS, FEED_MAX_BILLS, VOTE_LOOKBACK_DAYS } from "../constants";
+import { congressEnd } from "../../../../shared/congress-session.mjs";
+import { congressOrdinal } from "../../../../shared/feed-content";
 import { voteCohesion } from "../../../../shared/vote-cohesion";
 import { loadPassagePartySplits, rollIdentityKey } from "./passage-party-splits";
 import {
@@ -184,6 +186,24 @@ async function loadFeedItemAssemblyContext(
   };
 }
 
+/** "Waiting for the committee to act" stops being true when the bill's Congress ends. */
+function closeEndedProcess(
+  process: BillProcessSummary,
+  congress: number,
+  lifecycle: LifecycleRow | undefined,
+  now: Date | string
+): BillProcessSummary {
+  if (new Date(now) < congressEnd(congress)) return process;
+  // Sent to the President or enacted: the lifecycle tells the story.
+  if (lifecycle?.presented_date || lifecycle?.became_law_date) return process;
+  if (process.current_status === "unknown") return process;
+  return {
+    ...process,
+    current_status: "unknown",
+    current_label: `No further action: the ${congressOrdinal(congress)} Congress has ended`,
+  };
+}
+
 function assembleFeedItem(
   row: FeedBillRow,
   ctx: FeedItemAssemblyContext,
@@ -298,7 +318,7 @@ function assembleFeedItem(
     latest_passage_date: row.latest_passage_date || latestPassageDateFromVotes(votes),
     latest_activity_date: row.latest_activity_date,
     lifecycle: lifecycleRow ? lifecycleRowToApi(lifecycleRow, now) : null,
-    ...(process ? { process } : {}),
+    ...(process ? { process: closeEndedProcess(process, row.bill_congress, lifecycleRow, now) } : {}),
     executive_signals,
     related_executive_bills,
     ...(text_changes ? { text_changes } : {}),

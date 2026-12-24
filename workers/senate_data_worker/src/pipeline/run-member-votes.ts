@@ -3,7 +3,7 @@ import {
   reconcileMemberSessionStats,
 } from "../analytics/member-session-stats";
 import type { Env } from "../config";
-import { congressNumber, sessionNumber } from "../config";
+import { activeSessions } from "../config";
 import { MEMBER_VOTES_MAX_ROLLS_PER_RUN } from "../constants";
 import {
   upsertMembersBatch,
@@ -95,11 +95,13 @@ async function ingestRollMemberVotes(params: {
   env: Env;
   roll: RollCallKey;
   applySessionStats: boolean;
+  /** False for the session that just ended: its old rolls must not overwrite the new roster (a member may have moved chambers). */
+  updateMembers: boolean;
   senateBioguideLookup: SenateLookup;
   seenMembers: Set<string>;
   counters: IngestCounters;
 }): Promise<"budget" | "done"> {
-  const { env, roll, applySessionStats, senateBioguideLookup, seenMembers, counters } =
+  const { env, roll, applySessionStats, updateMembers, senateBioguideLookup, seenMembers, counters } =
     params;
   const congress = roll.congress;
   const session = roll.session;
@@ -188,7 +190,7 @@ async function ingestRollMemberVotes(params: {
   }
 
   try {
-    await upsertMembersBatch(env.DB, newMembers, { preserveNames: true });
+    await upsertMembersBatch(env.DB, newMembers, updateMembers ? { preserveNames: true } : { onlyNew: true });
     await upsertMemberVotesBatch(env.DB, fetched.votes);
     if (applySessionStats && rollMeta) {
       await applyRollToMemberSessionStats(
@@ -241,8 +243,8 @@ async function ingestRollMemberVotes(params: {
  * touch session-stats; tallies join votes.is_passage = 1 so they cannot pollute.
  */
 export async function runMemberVotesPipeline(env: Env): Promise<RunMemberVotesResult> {
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
+  const sessions = activeSessions(env);
+  const current = sessions.at(-1)!;
   await ensureSchema(env.DB);
 
   if (!(await hasRealMemberRoster(env.DB)) && env.CONGRESS_API_KEY?.trim()) {
@@ -250,16 +252,14 @@ export async function runMemberVotesPipeline(env: Env): Promise<RunMemberVotesRe
   }
 
   const senateBioguideLookup = await buildSenateBioguideLookup(env.DB);
-  const queues: Array<{ rolls: RollCallKey[]; applySessionStats: boolean }> = [
-    {
-      rolls: await selectPassageRollCalls(env.DB, congress, session),
-      applySessionStats: true,
-    },
-    {
-      rolls: await selectConfirmationRollCalls(env.DB, congress, session),
-      applySessionStats: false,
-    },
-  ];
+  const queues: Array<{ rolls: RollCallKey[]; applySessionStats: boolean; updateMembers: boolean }> = [];
+  for (const { congress, session } of sessions) {
+    const updateMembers = congress === current.congress;
+    queues.push(
+      { rolls: await selectPassageRollCalls(env.DB, congress, session), applySessionStats: true, updateMembers },
+      { rolls: await selectConfirmationRollCalls(env.DB, congress, session), applySessionStats: false, updateMembers }
+    );
+  }
 
   const counters: IngestCounters = {
     rollsProcessed: 0,
@@ -278,6 +278,7 @@ export async function runMemberVotesPipeline(env: Env): Promise<RunMemberVotesRe
         env,
         roll: queue.rolls[index]!,
         applySessionStats: queue.applySessionStats,
+        updateMembers: queue.updateMembers,
         senateBioguideLookup,
         seenMembers,
         counters,
@@ -287,14 +288,14 @@ export async function runMemberVotesPipeline(env: Env): Promise<RunMemberVotesRe
     rollsRemaining += Math.max(0, queue.rolls.length - index);
   }
 
-  const statsReconcile = await reconcileMemberSessionStats(env.DB, congress, session);
+  const stats = { statsRepaired: false, statsFullRebuild: false, statsRollsRepaired: 0, statsRollsRemaining: 0 };
+  for (const { congress, session } of sessions) {
+    const reconciled = await reconcileMemberSessionStats(env.DB, congress, session);
+    stats.statsRepaired ||= reconciled.repaired;
+    stats.statsFullRebuild ||= reconciled.fullRebuild;
+    stats.statsRollsRepaired += reconciled.rollsRepaired;
+    stats.statsRollsRemaining += reconciled.rollsRemaining;
+  }
 
-  return {
-    ...counters,
-    rollsRemaining,
-    statsRepaired: statsReconcile.repaired,
-    statsFullRebuild: statsReconcile.fullRebuild,
-    statsRollsRepaired: statsReconcile.rollsRepaired,
-    statsRollsRemaining: statsReconcile.rollsRemaining,
-  };
+  return { ...counters, rollsRemaining, ...stats };
 }

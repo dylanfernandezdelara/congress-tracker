@@ -31,7 +31,7 @@ const mockFetchBillLifecycleSource = vi.fn();
 const mockPersistPublicLaws = vi.fn();
 const mockEnqueueDigestJobs = vi.fn(async (..._args: unknown[]) => {});
 const mockIngestPassageVotesByChamber = vi.fn();
-const mockEnsureMemberRoster = vi.fn<() => Promise<boolean>>();
+const mockRunMembersRoster = vi.fn<() => Promise<boolean>>();
 const mockGetLifecyclesForBills = vi.fn();
 const mockUpsertLifecycle = vi.fn();
 const mockSelectPresentedPendingLifecycleBills = vi.fn();
@@ -108,8 +108,8 @@ vi.mock("./ingest-chambers", () => ({
   ingestPassageVotesByChamber: (...args: unknown[]) => mockIngestPassageVotesByChamber(...args),
 }));
 
-vi.mock("./ensure-member-roster", () => ({
-  ensureMemberRoster: () => mockEnsureMemberRoster(),
+vi.mock("./run-members-roster", () => ({
+  runMembersRosterPipeline: () => mockRunMembersRoster(),
 }));
 
 const mockPersistRecentIntroductions = vi.fn(async (..._args: unknown[]) => ({
@@ -182,7 +182,7 @@ const tombstoneDigest: DigestRow = {
 describe("runFeedPipeline digest retry", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockEnsureMemberRoster.mockResolvedValue(false);
+    mockRunMembersRoster.mockResolvedValue(false);
     mockSelectExistingVoteKeys.mockResolvedValue(new Set());
     mockIngestPassageVotesByChamber.mockResolvedValue({
       house: { votes: [], skipped: 0 },
@@ -267,7 +267,7 @@ describe("runFeedPipeline digest retry", () => {
 
     const result = await runFeedPipeline(createEnv());
 
-    expect(mockEnsureMemberRoster).toHaveBeenCalledOnce();
+    expect(mockRunMembersRoster).toHaveBeenCalledOnce();
     // A summary from before the current writer is queued for a new one; nothing is fetched or written now.
     expect(result.digestsQueued).toBe(1);
     expect(result.digestsWritten).toBe(0);
@@ -329,7 +329,7 @@ describe("runFeedPipeline digest retry", () => {
 
   it("continues when member roster sync fails", async () => {
     mockGetDigest.mockResolvedValue(null);
-    mockEnsureMemberRoster.mockRejectedValue(new Error("roster unavailable"));
+    mockRunMembersRoster.mockRejectedValue(new Error("roster unavailable"));
 
     const result = await runFeedPipeline(createEnv());
 

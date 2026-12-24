@@ -2,7 +2,7 @@ import type { Env } from "../config";
 import { congressNumber } from "../config";
 import { HOUSE_ROSTER_MIN, SENATE_ROSTER_MIN } from "../constants";
 import { upsertMembersBatch, deletePlaceholderMemberIds } from "../d1/members";
-import { storeSenateBioguideLookup } from "../d1/pipeline-state";
+import { CURRENT_ROSTER_KEY, readSenateBioguideLookup, setPipelineState, storeSenateBioguideLookup, type CurrentRoster } from "../d1/pipeline-state";
 import { ensureSchema } from "../d1/schema";
 import { fetchCongressMemberRoster } from "../sources/congress-member-roster";
 import type { Chamber } from "../types";
@@ -51,7 +51,13 @@ export async function runMembersRosterPipeline(env: Env): Promise<RunMembersRost
   }
 
   await upsertMembersBatch(env.DB, members);
-  await storeSenateBioguideLookup(env.DB, senateBioguideLookup);
+  // Keep senators who have left: rolls they voted in may still be waiting to be ingested.
+  const earlier = Object.fromEntries(await readSenateBioguideLookup(env.DB));
+  await storeSenateBioguideLookup(env.DB, { ...earlier, ...senateBioguideLookup });
+  await setPipelineState(env.DB, CURRENT_ROSTER_KEY, {
+    congress,
+    ids: members.map((m) => m.bioguideId),
+  } satisfies CurrentRoster);
   await deletePlaceholderMemberIds(env.DB);
 
   return {

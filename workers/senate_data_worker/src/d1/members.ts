@@ -46,7 +46,7 @@ export async function upsertMember(db: D1Database, member: MemberRecord): Promis
 export async function upsertMembersBatch(
   db: D1Database,
   members: MemberRecord[],
-  options?: { preserveNames?: boolean }
+  options?: { preserveNames?: boolean; onlyNew?: boolean }
 ): Promise<void> {
   if (members.length === 0) return;
   await ensureSchema(db);
@@ -56,16 +56,19 @@ export async function upsertMembersBatch(
   const nameUpdate = options?.preserveNames
     ? `COALESCE(NULLIF(members.name, ''), excluded.name)`
     : `excluded.name`;
-  const stmt = db.prepare(
-    `INSERT INTO members (bioguide_id, name, chamber, party, state, district, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(bioguide_id) DO UPDATE SET
+  const onConflict = options?.onlyNew
+    ? "DO NOTHING"
+    : `DO UPDATE SET
        name = ${nameUpdate},
        chamber = excluded.chamber,
        party = excluded.party,
        state = excluded.state,
        district = excluded.district,
-       updated_at = excluded.updated_at`
+       updated_at = excluded.updated_at`;
+  const stmt = db.prepare(
+    `INSERT INTO members (bioguide_id, name, chamber, party, state, district, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(bioguide_id) ${onConflict}`
   );
   const batch = members.map((member) =>
     stmt.bind(

@@ -65,7 +65,7 @@ export function chamberFloorDetail(
 ): ChamberFloorDetail {
   const status = floorWorkStatus(activityDay, now)
   const onDay = utcIsoDay(now)
-  const source = calendarSource(chamber)
+  const source = calendarSource(chamber, onDay)
   const inRecess = status === 'in_recess'
   const recess = inRecess ? publishedRecess(chamber, onDay) : null
   const returnsOn = inRecess

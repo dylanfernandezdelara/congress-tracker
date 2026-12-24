@@ -31,10 +31,8 @@ function createRecentLawsDb(rows: LawFixture[]): D1Database {
     bind: (...args: unknown[]) => ({
       all: async () => {
         if (sql.includes("FROM bill_lifecycle l") && sql.includes("became_law_date IS NOT NULL")) {
-          const congress = args[0] as number;
-          const limit = args[1] as number;
+          const limit = args[0] as number;
           const results = rows
-            .filter((row) => row.congress === congress)
             .filter(
               (row) =>
                 row.law_kind == null ||

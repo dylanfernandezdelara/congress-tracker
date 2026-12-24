@@ -56,7 +56,7 @@ export async function buildRecentLaws(
   limit: number,
   asOf: string = new Date().toISOString()
 ): Promise<RecentLawsResponse> {
-  const laws = await selectRecentlyEnactedBills(env.DB, congress, limit);
+  const laws = await selectRecentlyEnactedBills(env.DB, limit);
   if (laws.length === 0) {
     return { congress, session, laws, as_of: asOf };
   }

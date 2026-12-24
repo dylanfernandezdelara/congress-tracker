@@ -148,6 +148,31 @@ PIPELINE_ADMIN_TOKEN=... RUN_FEED=1 CHECK_HEALTH=1 \
 REFRESH_VIA=d1 npm run refresh:senate-menu
 ```
 
+## New Congress (January 3–6, 2027)
+
+The Worker switches from the 119th to the 120th Congress by itself at 17:00 UTC (noon in Washington) on January 3.
+For 45 days it ingests both (`ingesting` on `/health`), because late 119th votes still post and the President can
+still sign 119th bills. Nothing needs to be run.
+
+| When (UTC) | Look at | Expected |
+|---|---|---|
+| Jan 3, after 17:00 | `/health` | `congress` 120, `session` 1, `ingesting` `["119-2","120-1"]`; ingest status unchanged |
+| Jan 4, after 10:15 | `/health`, the site | not `failed`. Feed still full of 119th bills. Left rail says "last session". Federal Control says "Seats from the 119th Congress" until Congress.gov lists the new members |
+| Jan 5–6, after 10:15 | `/stats/session.json` | the note is gone (`roster_congress` absent) and House control matches the new majority; the first 120th bills are in the feed |
+| First 120th votes | `/feed/latest.json` | the vote shows `"congress":120`. House votes should appear by the next morning. The Senate's first roll call may be a week or more later |
+
+Normal, not a fault: a missing, empty or copied `vote_menu_120_1.xml` before the Senate's first vote (on 2026-12-24 it
+already existed and held the 119th's votes; the Worker logs `senate_vote_menu_not_started` and stores nothing), empty
+or 404 lists from Congress.gov for the 120th, and a quiet floor.
+
+A real fault: `failed` ("ingest skipped", or the vote-menu cache near its 7-day expiry: until the 120th has a menu,
+`/health` watches the 119th's), or House votes on [clerk.house.gov](https://clerk.house.gov/Votes) that are missing
+here a day later. If the seats still say 119th after Jan 8, check the logs for `member_roster` errors: the sync runs in every
+daily feed and keeps the old roster while Congress.gov's list is short.
+
+Break-glass: `CONGRESS` and `SESSION` set together in `[vars]` pin the Worker to one session (and stop the overlap).
+After the switch, `CONGRESS=119 SESSION=2 npm run refresh:senate-menu` uploads the old session's menu.
+
 ## Alerting
 
 Severity split (important while Senate.gov 403 persists):

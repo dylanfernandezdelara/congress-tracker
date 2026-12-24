@@ -38,6 +38,7 @@ vi.mock('./api/client', () => ({
       closest_margin: 0,
       date_range: { first: null, last: null },
       coverage_days: 0,
+      latest_passage_vote_date: null,
     },
     senate: {
       passage_vote_count: 0,
@@ -46,6 +47,7 @@ vi.mock('./api/client', () => ({
       closest_margin: 0,
       date_range: { first: null, last: null },
       coverage_days: 0,
+      latest_passage_vote_date: null,
     },
     composition: {
       house: {

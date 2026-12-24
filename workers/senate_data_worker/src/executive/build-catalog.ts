@@ -1,5 +1,5 @@
 import type { ExecutiveCatalogBill } from "../../../../shared/executive-api-types";
-import { congressNumber } from "../config";
+import { activeCongresses, congressNumber } from "../config";
 import type { Env } from "../config";
 import { getDigest, parseStoredDigest, selectDigestBillRefs } from "../d1/digests";
 import { selectExecutiveBoostedBills } from "../d1/executive";
@@ -12,6 +12,7 @@ import { billRefKey, buildExecutiveCatalogEntry } from "./guardrails";
 
 export async function buildExecutiveCandidateCatalog(env: Env): Promise<ExecutiveCatalogBill[]> {
   const congress = congressNumber(env);
+  const congresses = activeCongresses(env);
   const lookback = lookbackStartIso(VOTE_LOOKBACK_DAYS);
   const [feedBills, digestBills, boosted] = await Promise.all([
     selectRecentVotedBills(env.DB, lookback, 100, 0),
@@ -21,7 +22,7 @@ export async function buildExecutiveCandidateCatalog(env: Env): Promise<Executiv
 
   const keys = new Map<string, BillRef>();
   const addBill = (bill: BillRef) => {
-    if (bill.congress !== congress) return;
+    if (!congresses.includes(bill.congress)) return;
     keys.set(billRefKey(bill), {
       congress: bill.congress,
       type: normalizeBillType(bill.type),

@@ -1,9 +1,10 @@
 import { buildSeatOnBallotFlags } from "../../../../shared/chamber-seat-ballot";
-import { seatsUpForElection } from "../../../../shared/chamber-election";
+import { senateClassForElectionYear, seatsUpForElection } from "../../../../shared/chamber-election";
 import { chamberControlLabel, normalizePartyCode } from "../../../../shared/party";
 import { HOUSE_ROSTER_MIN, SENATE_ROSTER_MIN } from "../constants";
 import type { ChamberComposition, PartySeatCount } from "../types";
 import { hasRealMemberRoster } from "../d1/members";
+import { CURRENT_ROSTER_KEY, getPipelineState, type CurrentRoster } from "../d1/pipeline-state";
 import { ensureSchema } from "../d1/schema";
 
 interface MemberPartyRow {
@@ -32,6 +33,20 @@ function excludeSampleMemberSql(column = "bioguide_id"): string {
   return ` AND ${column} NOT LIKE 'LOCAL:%' AND ${column} NOT LIKE 'LIS:%'`;
 }
 
+/**
+ * SQL and bind limiting `members` to people who hold a voting seat now. Without a stored roster (local seed data)
+ * every row counts, as before. House delegates (DC and the territories) have no floor vote.
+ */
+function currentSeatFilter(roster: CurrentRoster | null, chamber: string): { sql: string; binds: string[] } {
+  if (!roster) return { sql: "", binds: [] };
+  const voting =
+    chamber === "House" ? " AND state IS NOT NULL AND state NOT IN ('DC','PR','GU','VI','AS','MP')" : "";
+  return {
+    sql: ` AND bioguide_id IN (SELECT value FROM json_each(?))${voting}`,
+    binds: [JSON.stringify(roster.ids)],
+  };
+}
+
 function sortSeats(seats: PartySeatCount[]): PartySeatCount[] {
   return [...seats].sort((a, b) => {
     const ai = PARTY_ORDER.indexOf(a.party);
@@ -47,7 +62,7 @@ function toComposition(
   partyMap: Map<string, number> | undefined,
   chamber: "House" | "Senate",
   congress: number,
-  options?: { isSample?: boolean; seatParties?: string[]; seatOnBallot?: boolean[] }
+  options?: { isSample?: boolean; rosterCongress?: number; seatParties?: string[]; seatOnBallot?: boolean[] }
 ): ChamberComposition {
   const election = seatsUpForElection(chamber, congress);
 
@@ -87,6 +102,7 @@ function toComposition(
     ...(seatOnBallot ? { seat_on_ballot: seatOnBallot } : {}),
     ...election,
     ...(options?.isSample ? { is_sample: true } : {}),
+    ...(options?.rosterCongress ? { roster_congress: options.rosterCongress } : {}),
   };
 }
 
@@ -144,17 +160,19 @@ function seatPartiesMatchPartyMap(
 async function listMemberSeats(
   db: D1Database,
   chamber: string,
-  excludeLocalSample: boolean
+  excludeLocalSample: boolean,
+  roster: CurrentRoster | null
 ): Promise<MemberSeatRow[]> {
+  const seated = currentSeatFilter(roster, chamber);
   const localFilter = excludeLocalSample ? excludeSampleMemberSql() : "";
   const { results } = await db
     .prepare(
       `SELECT party, state
        FROM members
-       WHERE chamber = ?${localFilter}
+       WHERE chamber = ?${localFilter}${seated.sql}
        ORDER BY state, district IS NULL, district, name`
     )
-    .bind(chamber)
+    .bind(chamber, ...seated.binds)
     .all<{ party: string | null; state: string | null }>();
   return (results ?? []).map((row) => ({
     party: normalizePartyCode(row.party),
@@ -165,17 +183,19 @@ async function listMemberSeats(
 async function countMembersByParty(
   db: D1Database,
   chamber: string,
-  excludeLocalSample: boolean
+  excludeLocalSample: boolean,
+  roster: CurrentRoster | null
 ): Promise<Map<string, number>> {
+  const seated = currentSeatFilter(roster, chamber);
   const localFilter = excludeLocalSample ? excludeSampleMemberSql() : "";
   const { results } = await db
     .prepare(
       `SELECT chamber, party, COUNT(*) AS seats
        FROM members
-       WHERE chamber = ?${localFilter}
+       WHERE chamber = ?${localFilter}${seated.sql}
        GROUP BY chamber, party`
     )
-    .bind(chamber)
+    .bind(chamber, ...seated.binds)
     .all<MemberPartyRow>();
   return aggregatePartyRows(results ?? []);
 }
@@ -247,7 +267,8 @@ function compositionSeatFlags(
       chamber,
       seatParties,
       election.seats_up_for_election,
-      memberStates
+      memberStates,
+      senateClassForElectionYear(election.election_year)
     ),
   };
 }
@@ -272,17 +293,19 @@ async function buildChamberCompositionForChamber(
     }
   }
 
-  const memberPartyMap = await countMembersByParty(db, chamber, excludeLocalSample);
+  const roster = excludeLocalSample ? await getPipelineState<CurrentRoster>(db, CURRENT_ROSTER_KEY) : null;
+  const memberPartyMap = await countMembersByParty(db, chamber, excludeLocalSample, roster);
   const total = [...memberPartyMap.values()].reduce((sum, count) => sum + count, 0);
   if (total === 0) {
     return toComposition(undefined, chamber, congress);
   }
 
   const isSample = total < rosterMin;
-  const memberSeats = await listMemberSeats(db, chamber, excludeLocalSample);
+  const memberSeats = await listMemberSeats(db, chamber, excludeLocalSample, roster);
   const seatFlags = compositionSeatFlags(chamber, congress, memberSeats, memberPartyMap);
   return toComposition(memberPartyMap, chamber, congress, {
     isSample,
+    ...(roster && roster.congress !== congress ? { rosterCongress: roster.congress } : {}),
     ...seatFlags,
   });
 }
@@ -301,7 +324,7 @@ export async function buildChamberComposition(
   return { house, senate };
 }
 
-export function emptyChamberComposition(congress = 119): {
+export function emptyChamberComposition(congress: number): {
   house: ChamberComposition;
   senate: ChamberComposition;
 } {

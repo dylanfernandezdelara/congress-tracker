@@ -1,5 +1,4 @@
-import type { Env } from "../config";
-import { congressNumber, sessionNumber } from "../config";
+import { activeSessions, currentSession, type CongressSession, type Env } from "../config";
 import type {
   ConfirmationVote,
   NonPassageVoteStub,
@@ -16,11 +15,16 @@ import { isPassageVote } from "./passage";
 import { createVoteDateWatermarks, type VoteDateWatermarks } from "./vote-date-watermarks";
 import { SENATE_VOTE_MENU_CACHE_MAX_AGE_MS } from "../constants";
 import { ensureSchema } from "../d1/schema";
+import { isOpeningWindow } from "../../../../shared/congress-session.mjs";
 import type { SenateVoteMenuCacheMonitor } from "../../../../shared/ingest-api-types";
-import { buildSenateVoteMenuCacheMonitor } from "../../../../shared/ingest-monitor-status";
+import {
+  buildSenateVoteMenuCacheMonitor,
+  NEW_SESSION_MENU_UNREADABLE,
+} from "../../../../shared/ingest-monitor-status";
 import { cleanVoteQuestion } from "../../../../shared/vote-question";
 import {
   encodeSenateVoteMenuCacheValue,
+  isSenateVoteMenuNotStarted,
   isSenateVoteMenuXml,
   SENATE_VOTE_MENU_CACHE_UPSERT_SQL,
   senateVoteMenuCacheKey,
@@ -89,6 +93,21 @@ export async function getSenateVoteMenuCacheMeta(
   }
 }
 
+/**
+ * The menu cache `/health` watches: the current session's once it has one, else the previous session's while that is
+ * still ingested. Until the new session's first vote, the old menu is what shows whether senate.gov is reachable.
+ */
+export async function getActiveSenateVoteMenuCacheMeta(
+  env: Env,
+  now: Date = new Date()
+): Promise<SenateVoteMenuCacheMeta | null> {
+  for (const { congress, session } of activeSessions(env, now).reverse()) {
+    const meta = await getSenateVoteMenuCacheMeta(env.DB, congress, session, now);
+    if (meta) return meta;
+  }
+  return null;
+}
+
 async function readSenateVoteMenuCache(
   db: D1Database,
   congress: number,
@@ -140,9 +159,18 @@ async function serveSenateVoteMenuFromCache(
   congress: number,
   session: number,
   error: unknown
-): Promise<{ xml: string; warnings: string[] }> {
+): Promise<SenateVoteMenu> {
   const cached = await readSenateVoteMenuCache(env.DB, congress, session);
   if (!cached) {
+    // A session that has never had a menu, in its first weeks: probably no vote yet, so not a hard failure. The
+    // previous session's menu is fetched in the same run and still reports a senate.gov outage.
+    if (
+      isOpeningWindow({ congress, session }) &&
+      !(await getSenateVoteMenuCacheMeta(env.DB, congress, session))
+    ) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { xml: null, warnings: [`${NEW_SESSION_MENU_UNREADABLE}: ${message}`] };
+    }
     throw error instanceof Error ? error : new Error(String(error));
   }
   const message = error instanceof Error ? error.message : String(error);
@@ -158,15 +186,26 @@ async function serveSenateVoteMenuFromCache(
   return { xml: cached, warnings: [warning] };
 }
 
+/** `xml` is null when the session has no menu yet (before its first roll call). */
+type SenateVoteMenu = { xml: string | null; warnings: string[] };
+
 async function fetchSenateVoteMenuXml(
   env: Env,
   congress: number,
   session: number
-): Promise<{ xml: string; warnings: string[] }> {
+): Promise<SenateVoteMenu> {
   const url = senateVoteMenuUrl(congress, session);
   try {
     const xml = await fetchSenateLegislativeText(url, { browser: env.BROWSER });
     if (!isSenateVoteMenuXml(xml, { congress, session })) {
+      if (
+        isOpeningWindow({ congress, session }) &&
+        isSenateVoteMenuNotStarted(xml, { congress, session }) &&
+        !(await getSenateVoteMenuCacheMeta(env.DB, congress, session))
+      ) {
+        console.log(JSON.stringify({ event: "senate_vote_menu_not_started", congress, session }));
+        return { xml: null, warnings: [] };
+      }
       return serveSenateVoteMenuFromCache(
         env,
         congress,
@@ -374,11 +413,13 @@ function takeLookbackItems<T extends { voteDate: string }>(
 export async function ingestSenatePassageVotes(
   env: Env,
   lookbackStart: string | null,
-  knownKeys: ReadonlySet<string> = new Set()
+  knownKeys: ReadonlySet<string> = new Set(),
+  { congress, session }: CongressSession = currentSession(env)
 ): Promise<SenateIngestVotesResult> {
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
   const { xml, warnings } = await fetchSenateVoteMenuXml(env, congress, session);
+  if (xml === null) {
+    return { votes: [], skipped: 0, warnings: warnings.length > 0 ? warnings : undefined, confirmationVotes: [] };
+  }
   const parsed = parseSenateVoteMenuXml(xml, congress, session);
   const watermarks = createVoteDateWatermarks();
   const alreadyStored = (

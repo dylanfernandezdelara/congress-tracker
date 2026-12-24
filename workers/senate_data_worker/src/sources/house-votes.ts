@@ -1,12 +1,13 @@
+import { isOpeningWindow } from "../../../../shared/congress-session.mjs";
 import { parseIsoDay } from "../../../../shared/iso-day";
-import type { Env } from "../config";
-import { congressNumber, sessionNumber } from "../config";
+import type { CongressSession, Env } from "../config";
+import { currentSession } from "../config";
 import { HOUSE_VOTE_DETAIL_FETCHES_PER_RUN } from "../constants";
 import type { BillRef, IngestVotesResult, NonPassageVoteStub, PassageVote } from "../types";
 import { voteKey } from "../vote-key";
 import { parseHouseLegislation } from "./bill-ref";
 import { normalizeBillType } from "./bill-type";
-import { fetchJson, nextPageUrl } from "./http";
+import { fetchJson, HttpResponseError, nextPageUrl } from "./http";
 import { isPassageVote } from "./passage";
 import { createVoteDateWatermarks } from "./vote-date-watermarks";
 
@@ -76,11 +77,10 @@ export async function ingestHousePassageVotes(
   env: Env,
   lookbackStart: string | null,
   knownKeys: ReadonlySet<string> = new Set(),
-  maxNewVotes?: number
+  maxNewVotes?: number,
+  { congress, session }: CongressSession = currentSession(env)
 ): Promise<IngestVotesResult> {
   const apiKey = env.CONGRESS_API_KEY;
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
   const out: PassageVote[] = [];
   const nonPassageStubs: NonPassageVoteStub[] = [];
   const seenThisRun = new Set<string>();
@@ -93,7 +93,20 @@ export async function ingestHousePassageVotes(
   // Phase 1: page the list and collect rolls that still need a detail request.
   const pending: PendingRoll[] = [];
   while (nextUrl) {
-    const data: HouseVoteListResponse = await fetchJson<HouseVoteListResponse>(nextUrl);
+    let data: HouseVoteListResponse;
+    try {
+      data = await fetchJson<HouseVoteListResponse>(nextUrl);
+    } catch (err) {
+      const notStarted =
+        err instanceof HttpResponseError &&
+        err.status === 404 &&
+        isOpeningWindow({ congress, session }) &&
+        ![...knownKeys].some((key) => key.startsWith(`House:${congress}:${session}:`));
+      if (!notStarted) throw err;
+      // A new session with no list yet. The previous session's list, read in the same run, shows a real outage.
+      console.log(JSON.stringify({ event: "house_vote_list_not_started", congress, session }));
+      break;
+    }
     const items = data.houseRollCallVotes ?? [];
 
     for (const item of items) {
@@ -233,8 +246,7 @@ export async function ingestHousePassageVotesForBill(
   maxPages = 50
 ): Promise<PassageVote[]> {
   const apiKey = env.CONGRESS_API_KEY;
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
+  const { congress, session } = currentSession(env);
   const out: PassageVote[] = [];
   let pages = 0;
   let nextUrl: string | null =

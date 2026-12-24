@@ -292,6 +292,7 @@ export const MemberSponsorCombobox = forwardRef<
                 >
                   <span className="feed-member-suggestion-name">{item.name}</span>
                   <span className="feed-member-suggestion-meta">
+                    {item.former ? 'Former · ' : ''}
                     {item.chamber} · {item.party}
                     {item.state ? ` · ${item.state}` : ''}
                   </span>

@@ -11,7 +11,8 @@
  *   (RUN_FEED is not supported in D1 mode; exits 2 if set.)
  *
  * Optional:
- *   CONGRESS / SESSION   — default 119 / 2 (must match Worker vars)
+ *   CONGRESS / SESSION   — default: today's, from shared/congress-session.mjs (set both to
+ *                          upload the previous session's menu in January)
  *   RUN_FEED=1           — chain feed ingest after cache write (admin mode only)
  *   WORKER_BASE_URL=...  — default workers.dev (custom domain Bot Fight challenges curl;
  *                          requires workers_dev=true in wrangler.toml)
@@ -36,6 +37,7 @@ import {
   isIngestMonitorOpsAcceptable,
   resolveScheduledSuccess,
 } from "../shared/ingest-monitor-eval.mjs";
+import { congressSessionAt } from "../shared/congress-session.mjs";
 
 const DEFAULT_WORKER_BASE =
   "https://congress-tracker-api.fernandezdelaradylan.workers.dev";
@@ -102,8 +104,9 @@ function requireEnv(name) {
 }
 
 function resolveCongressSession() {
-  const congress = Number.parseInt(process.env.CONGRESS?.trim() || "119", 10);
-  const session = Number.parseInt(process.env.SESSION?.trim() || "2", 10);
+  const today = congressSessionAt();
+  const congress = Number.parseInt(process.env.CONGRESS?.trim() || String(today.congress), 10);
+  const session = Number.parseInt(process.env.SESSION?.trim() || String(today.session), 10);
   if (!Number.isFinite(congress) || !Number.isFinite(session)) {
     console.error("CONGRESS and SESSION must be integers");
     process.exit(2);

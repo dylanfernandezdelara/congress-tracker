@@ -175,7 +175,7 @@ function SponsoredBillsSection({
           ))}
         </ul>
       ) : (
-        <p className="sheet-muted">No sponsored bills in this Congress</p>
+        <p className="sheet-muted">No sponsored bills yet</p>
       )}
     </section>
   )
@@ -220,6 +220,7 @@ export function MemberProfile({ open, seed, selectionKey, onClose }: MemberProfi
             <PartyBadge party={party} />
             <Badge>{seatBadge(profile, seed)}</Badge>
             {profile ? <Badge>{profile.chamber}</Badge> : null}
+            {profile?.former ? <Badge>Former member</Badge> : null}
           </div>
         </div>
       </div>

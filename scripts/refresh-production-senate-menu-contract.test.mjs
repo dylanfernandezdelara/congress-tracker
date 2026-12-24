@@ -49,7 +49,7 @@ test("REFRESH_PRINT_ONLY documents admin route and modes without network", () =>
   const out = execFileSync(process.execPath, [script], {
     cwd: rootDir,
     encoding: "utf8",
-    env: { ...process.env, REFRESH_PRINT_ONLY: "1" },
+    env: { ...process.env, REFRESH_PRINT_ONLY: "1", CONGRESS: "119", SESSION: "2" },
   });
   assert.match(out, /refresh-production-senate-menu/);
   assert.match(out, /vote_menu_119_2\.xml/);

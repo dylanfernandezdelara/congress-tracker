@@ -95,6 +95,8 @@ const DISCOVERY_PAGE_SIZE = 250;
 const DISCOVERY_OVERLAP_MS = 3 * 3_600_000;
 
 interface DiscoveryCursor {
+  /** The Congress this cursor walks; a cursor from the last Congress starts over. Absent on rows before 2026-12-24. */
+  congress?: number;
   fromIso: string;
   /** End of the window being paged; fixed until the window is exhausted so offsets stay stable. */
   toIso: string;
@@ -378,14 +380,14 @@ class Sweep {
   async discover(): Promise<void> {
     const apiKey = this.env.CONGRESS_API_KEY;
     if (!apiKey?.trim()) return;
-    const congress = congressNumber(this.env);
+    const congress = congressNumber(this.env, this.now);
     const nowIso = this.now.toISOString();
-    // First run starts from yesterday. Older bills are the backfill, which runs separately.
-    let cursor = (await getPipelineState<DiscoveryCursor>(this.env.DB, DISCOVERY_CURSOR_KEY)) ?? {
-      fromIso: new Date(this.now.getTime() - 24 * 3_600_000).toISOString(),
-      toIso: nowIso,
-      offset: 0,
-    };
+    const stored = await getPipelineState<DiscoveryCursor>(this.env.DB, DISCOVERY_CURSOR_KEY);
+    // First run (or first in a new Congress) starts from yesterday. Older bills are the backfill, which runs separately.
+    let cursor: DiscoveryCursor =
+      stored && (stored.congress ?? congress) === congress
+        ? { ...stored, congress }
+        : { congress, fromIso: new Date(this.now.getTime() - 24 * 3_600_000).toISOString(), toIso: nowIso, offset: 0 };
     for (let page = 0; page < DIGEST_DISCOVERY_PAGES_PER_RUN; page += 1) {
       const { bills, hasMore, pageSize } = await fetchUpdatedBillsPage(apiKey, {
         congress,
@@ -406,7 +408,7 @@ class Sweep {
         cursor = { ...cursor, offset: cursor.offset + pageSize };
         continue;
       }
-      cursor = { fromIso: new Date(Date.parse(cursor.toIso) - DISCOVERY_OVERLAP_MS).toISOString(), toIso: nowIso, offset: 0 };
+      cursor = { congress, fromIso: new Date(Date.parse(cursor.toIso) - DISCOVERY_OVERLAP_MS).toISOString(), toIso: nowIso, offset: 0 };
       break;
     }
     await setPipelineState(this.env.DB, DISCOVERY_CURSOR_KEY, cursor);
@@ -416,7 +418,7 @@ class Sweep {
   async backfill(): Promise<void> {
     const apiKey = this.env.CONGRESS_API_KEY;
     const cursor = await getPipelineState<BackfillCursor>(this.env.DB, BACKFILL_CURSOR_KEY);
-    if (!apiKey?.trim() || !cursor || cursor.done || cursor.congress !== congressNumber(this.env)) return;
+    if (!apiKey?.trim() || !cursor || cursor.done) return;
     if ((await countQueuedJobs(this.env.DB)) >= DIGEST_BACKFILL_QUEUE_FLOOR) return;
     if (!(await this.backfillHasBudget())) return;
     // Walk day by day (oldest update first), with an offset only inside the current day. A bill updated mid-walk
@@ -447,7 +449,7 @@ class Sweep {
   // 3. Bills still waiting on their text or CRS summary: those are not always announced by an update date.
   async recheck(): Promise<void> {
     const bills = await selectRecheckBills(this.env.DB, {
-      congress: congressNumber(this.env),
+      congress: congressNumber(this.env, this.now),
       checkedBeforeIso: new Date(this.now.getTime() - DIGEST_RECHECK_HOURS * 3_600_000).toISOString(),
       limit: DIGEST_RECHECK_PER_RUN,
     });
