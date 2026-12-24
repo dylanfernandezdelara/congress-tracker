@@ -145,7 +145,7 @@ export function buildIngestMonitorPayload(params: {
     annotations.unshift(
       queue.blocked_by_config > 0
         ? `Summaries blocked: ${queue.blocked_by_config} job(s) failing on the AI account or model setting.`
-        : `Summaries stalled: ${queue.queued} queued since ${queue.oldest_queued_at?.slice(0, 10)}, none written since ${queue.last_written_at?.slice(0, 10) ?? "ever"}.`
+        : `Summaries stalled: ${queue.queued} queued, the oldest since ${queue.oldest_queued_at?.slice(0, 10)}; last one written ${queue.last_written_at?.slice(0, 10) ?? "never"}.`
     );
   }
   const message =

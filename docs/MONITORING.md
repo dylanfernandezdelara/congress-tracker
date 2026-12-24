@@ -1,5 +1,12 @@
 # Ingest monitoring
 
+**The alert:** `.github/workflows/production-health.yml` runs `scripts/check-production-health.mjs` against `/health`
+once a day (16:17 UTC). It fails, and GitHub emails whoever last edited its schedule, when summaries are stalled or
+blocked, the feed shows placeholders or bills with no summary, ingest is `stale` / `failed` / `unknown`, the Senate menu
+is over 48h old, or `/health` is unreachable. It stays quiet on a recess and on any other `degraded` state. Nothing
+else notifies anyone. GitHub turns schedules off after 60 days without repo activity. Run it by hand with
+`node scripts/check-production-health.mjs` or `gh workflow run production-health.yml`.
+
 Crons (UTC): daily feed `0 10 * * *`, hourly executive `20 * * * *`, hourly
 summary sweep `35 * * * *`. Distinct minutes avoid write-lease collisions.
 
@@ -34,8 +41,8 @@ unreachable, `npm run refresh:senate-menu` falls back to D1 for cache writes and
 
 | Status | Meaning |
 |--------|---------|
-| `ok` | Last scheduled success within 26h, no chamber source warnings, no intro-list soft-fail, menu cache fresh (<48h), and every feed-visible bill has a complete digest |
-| `degraded` | Scheduled success within window with Senate D1 menu **cache fallback**, **and/or** menu cache stale (>48h), **and/or** intro discovery soft-fail, **and/or** any feed-visible bill missing a complete digest |
+| `ok` | Last scheduled success within 26h, no chamber source warnings, no intro-list soft-fail, menu cache fresh (<48h), every feed-visible bill has a complete digest and no placeholder, and the summary queue is not stalled |
+| `degraded` | Scheduled success within window with Senate D1 menu **cache fallback**, **and/or** menu cache stale (>48h), **and/or** intro discovery soft-fail, **and/or** any feed-visible bill missing a complete digest or showing a placeholder, **and/or** the summary queue stalled |
 | `stale` | Last scheduled success older than 26h |
 | `failed` | Failure newer than last scheduled success, hard chamber soft-skip (`* ingest skipped:`), **or** menu cache nearing expiry (>6d) / expired (>7d) |
 | `unknown` | No scheduled success yet |
@@ -81,7 +88,9 @@ The sweep logs `summary_sweep_complete` (or `summary_sweep_skipped_busy` /
 - A growing queue: `SELECT state, count(*) FROM digest_jobs GROUP BY state`.
 - Spend by day: `SELECT key, value_json FROM pipeline_state WHERE key LIKE 'digest_spend:%'`.
 
-Digest warnings never change `status`; `missing_digest_count` does.
+`summary_queue.stalled` is true when jobs have waited over 24h and nothing was written in that time, when a live
+(not backfill) job has waited over 72h, or when a queued job failed on the account or model setting in the last 6h
+(`blocked_by_config`). Digest warnings never change `status`; a stall, a placeholder and `missing_digest_count` do.
 
 House ingest that hits the per-run detail cap records `House ingest truncated:…`
 and is **`degraded`** (newest-first fetch still lands the current week's rolls).
@@ -169,11 +178,7 @@ hard expiry is **`failed`** so uptime checks and `CHECK_HEALTH=1` still page.
    `last_skipped` exists and
    `last_scheduled_success.completed_at` is missing or not after
    `skipped_at` — the field is sticky and non-null alone is not an alarm.
-2. **Uptime** — poll workers.dev `/health` or `/debug/ingest.json` and **page**
-   when `data.ingest.status` is `failed` | `stale` | `unknown`. Treat sustained
-   `degraded` (403 → Browser Rendering and/or D1 cache) as a known condition,
-   not a pager storm; optional notify only on transition *into* `degraded`.
-   A large `floor_quiet_days` with status `ok` is a quiet floor, not a page.
+2. **Daily check** — `production-health.yml` (top of this page).
 3. **Manual** — `POST /__pipeline/run/feed` with
    `Authorization: Bearer <PIPELINE_ADMIN_TOKEN>`.
 4. **Browser Rendering (primary, in-Worker)** — daily feed cron uses the
