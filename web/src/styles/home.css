@@ -91,6 +91,10 @@
 
 
 
+  .home-linked-bill {
+    margin-bottom: 1rem;
+  }
+
   .home-feed-notice {
     display: flex;
     align-items: baseline;

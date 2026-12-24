@@ -45,6 +45,12 @@ vi.mock("../storage/feed", async (importOriginal) => {
   };
 });
 
+const lookupBill = vi.hoisted(() => vi.fn());
+vi.mock("../storage/bill", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../storage/bill")>()),
+  lookupBill,
+}));
+
 const mockBuildRecentLaws = vi.fn();
 
 vi.mock("../storage/recent-laws", async (importOriginal) => {
@@ -1026,34 +1032,22 @@ describe("HTTP API", () => {
         new Response(shell, { headers: { "content-type": "text/html; charset=utf-8" } })
       ),
     };
-    const stmt = {
-      bind: vi.fn(() => stmt),
-      first: vi.fn(async () => ({
-        congress: 119,
-        bill_type: "HR",
-        number: 1,
-        title: "Energy Act",
-        policy_area: null,
+    lookupBill.mockResolvedValue({
+      status: "found",
+      status_checked: true,
+      item: {
+        bill: { congress: 119, type: "HR", number: 1, title: "Energy Act" },
+        digest: { headline: "House passes a broad energy package", what_it_does: "Speeds permitting.", key_points: [], terms_explained: [] },
         raw_summary_text: null,
-        digest_json: JSON.stringify({
-          headline: "House passes a broad energy package",
-          what_it_does: "Speeds permitting.",
-          key_points: [],
-          terms_explained: [],
-        }),
-      })),
-      all: vi.fn(async () => ({ results: [] })),
-      run: vi.fn(async () => ({ success: true, meta: {} })),
-    };
-    const DB = {
-      exec: vi.fn(async () => {}),
-      prepare: vi.fn(() => stmt),
-    };
+        passage_votes: [],
+        lifecycle: null,
+      },
+    });
     const response = await handlePublicFetch(
       new Request("https://worker.example.com/?bill=119-hr-1", {
         headers: { Accept: "text/html" },
       }),
-      createMockEnv({ ASSETS, DB }) as any
+      createMockEnv({ ASSETS }) as any
     );
     expect(ASSETS.fetch).toHaveBeenCalledOnce();
     const html = await response.text();
@@ -1091,13 +1085,51 @@ describe("HTTP API", () => {
     expect(lookup.status).toBe(404);
   });
 
+  it("serves one bill by id from /feed/bill.json", async () => {
+    const get = (query: string) =>
+      handlePublicFetch(new Request(`https://worker.example.com/feed/bill.json${query}`), createMockEnv() as any);
+
+    const item = { bill: { congress: 119, type: "HR", number: 3000, title: "Caring for Seniors Act" }, digest: null };
+    lookupBill.mockResolvedValue({ status: "found", item, status_checked: true });
+    const ok = await get("?bill=119-HR-3000");
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toContain("s-maxage=60");
+    expect(await ok.json()).toEqual({ item, status_checked: true });
+    expect(lookupBill).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { congress: 119, type: "HR", number: 3000 },
+      expect.objectContaining({ origin: "https://worker.example.com" })
+    );
+
+    lookupBill.mockResolvedValue({ status: "found", item, status_checked: false });
+    expect((await get("?bill=119-hr-3000")).headers.get("cache-control")).toBe("no-store");
+
+    lookupBill.mockResolvedValue({ status: "not_found" });
+    expect((await get("?bill=119-hr-99999")).status).toBe(404);
+
+    lookupBill.mockResolvedValue({ status: "unavailable" });
+    const down = await get("?bill=119-hr-3000");
+    expect(down.status).toBe(503);
+    expect(down.headers.get("cache-control")).toBe("no-store");
+
+    lookupBill.mockRejectedValue(new Error("D1 down"));
+    expect((await get("?bill=119-hr-3000")).status).toBe(500);
+
+    lookupBill.mockClear();
+    for (const bad of ["", "?bill=junk", "?bill=119-xx-1", "?bill=119-hr-0"]) {
+      expect((await get(bad)).status).toBe(400);
+    }
+    expect(lookupBill).not.toHaveBeenCalled();
+  });
+
   it("serves the dynamic OG card path through the image handler", async () => {
+    lookupBill.mockResolvedValue({ status: "not_found" });
     const ASSETS = { fetch: vi.fn(async () => new Response("png", { headers: { "content-type": "image/png" } })) };
     const response = await handlePublicFetch(
       new Request("https://worker.example.com/og/bill/119-hr-1.png"),
       createMockEnv({ ASSETS }) as any
     );
-    // No digest → static fallback image is proxied from ASSETS, never the SPA shell.
+    // No such bill → static fallback image is proxied from ASSETS, never the SPA shell.
     expect(response.headers.get("x-og-card")).toBe("fallback");
     expect(response.headers.get("content-type")).toContain("image/png");
   });

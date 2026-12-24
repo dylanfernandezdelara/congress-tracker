@@ -1,6 +1,13 @@
 import { useState } from 'react'
 
-import type { FeedCompanionVote, FeedPassageVote, VoteDefectorEntry } from '../api/types'
+import { untalliedMethod } from '@congress-tracker/shared/untallied-passage'
+
+import type {
+  FeedCompanionVote,
+  FeedPassageVote,
+  FeedUntalliedPassage,
+  VoteDefectorEntry,
+} from '../api/types'
 import {
   DEFECTOR_GROUP_COLLAPSE_THRESHOLD,
   MEMBER_VOTES_ERROR,
@@ -9,7 +16,7 @@ import {
 } from '../constants/memberVotesCopy'
 import type { RollDefectorsState } from '../hooks/useRollDefectors'
 import { voteRollKey } from '../hooks/useRollDefectors'
-import { formatVoteDate } from '../utils/billLabels'
+import { formatBillDate } from '../utils/billLabels'
 import {
   formatPartySplits,
   groupDefectorsByParty,
@@ -148,13 +155,15 @@ function PartySplitLine({ state }: { state: RollDefectorsState }) {
 export function PassageVoteDetails({
   votes,
   defectorsByRoll,
+  untalliedPassages = [],
   companionVotes = [],
 }: {
   votes: FeedPassageVote[]
   defectorsByRoll: Map<string, RollDefectorsState>
+  untalliedPassages?: FeedUntalliedPassage[]
   companionVotes?: FeedCompanionVote[]
 }) {
-  if (votes.length === 0) {
+  if (votes.length === 0 && untalliedPassages.length === 0) {
     return (
       <div className="space-y-4">
         <p className="text-sm text-faint">No floor vote yet.</p>
@@ -180,7 +189,7 @@ export function PassageVoteDetails({
                   {vote.yeas}–{vote.nays}
                 </p>
               </div>
-              <p className="text-sm text-faint">{formatVoteDate(vote.date)}</p>
+              <p className="text-sm text-faint">{formatBillDate(vote.date)}</p>
             </div>
             <VoteSplitBar chamber={vote.chamber} yeas={vote.yeas} nays={vote.nays} />
             <PartySplitLine state={defectorsState} />
@@ -191,6 +200,20 @@ export function PassageVoteDetails({
           </div>
         )
       })}
+      {untalliedPassages.map((passage) => (
+        <div key={`${passage.chamber}-${passage.date}-${passage.how}`} className="space-y-0.5">
+          <div className="flex items-baseline justify-between gap-3 text-sm">
+            <p className="font-medium text-foreground">{passage.chamber}</p>
+            <p className="shrink-0 font-medium text-muted-foreground">
+              {[passage.result, untalliedMethod(passage)].filter(Boolean).join(' ')}
+            </p>
+          </div>
+          <p className="text-sm text-faint">
+            {formatBillDate(passage.date)}
+            {passage.how === 'other' ? '' : ' · Members’ votes were not recorded'}
+          </p>
+        </div>
+      ))}
       <CompanionVotes votes={companionVotes} />
     </div>
   )

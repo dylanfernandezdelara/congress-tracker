@@ -9,7 +9,7 @@ import type {
   JourneyStepRun,
 } from '../utils/billJourneyChapters'
 import { groupJourneyChapters, journeyChapterLabel } from '../utils/billJourneyChapters'
-import { formatDateRange, formatVoteDate } from '../utils/billLabels'
+import { formatDateRange, formatBillDate } from '../utils/billLabels'
 
 type BillPipelineProps = {
   stages: BillLifecycleStage[]
@@ -23,7 +23,7 @@ type BillPipelineProps = {
 
 function stageDateLabel(date: string | null): string | null {
   if (!date) return null
-  return formatVoteDate(date)
+  return formatBillDate(date)
 }
 
 function beatClassName(failed: boolean): string {
@@ -43,7 +43,7 @@ function PathBeatRow({ beat }: { beat: JourneyBeat }) {
   return (
     <li className="bill-pipeline-path-beat-row">
       <span className={beatClassName(beat.failed)}>{beat.text}</span>
-      <PathDate date={beat.date} label={beat.date ? formatVoteDate(beat.date) : null} />
+      <PathDate date={beat.date} label={beat.date ? formatBillDate(beat.date) : null} />
     </li>
   )
 }
@@ -82,7 +82,7 @@ function PathStep({ run }: { run: JourneyStepRun }) {
       <span className={beatClassName(run.beat.failed)}>{run.beat.text}</span>
       <PathDate
         date={run.beat.date}
-        label={run.beat.date ? formatVoteDate(run.beat.date) : null}
+        label={run.beat.date ? formatBillDate(run.beat.date) : null}
       />
     </div>
   )

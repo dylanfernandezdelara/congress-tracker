@@ -1,4 +1,5 @@
 import { normalizePartyCode } from '@congress-tracker/shared/party'
+import { decidingUntalliedPassage } from '@congress-tracker/shared/untallied-passage'
 
 import type { FeedItem } from '../api/types'
 import { getFeedRowView, getPrimaryPassageVote } from './feedRowLabels'
@@ -56,7 +57,7 @@ export function getFeedRowStatus(item: FeedItem): FeedRowStatus {
     const lead = meta.outcomeLabel
     const where = meta.chamber ? (meta.kind === 'failed' ? ` in the ${meta.chamber}` : ` the ${meta.chamber}`) : ''
     const rest = `${where}${meta.margin ? ` ${meta.margin}` : ''}`
-    return { ...base, lead, rest, text: `${lead}${rest}`, partySplit: formatPartySplit(item) }
+    return { ...base, lead, rest, text: `${lead}${rest}`, partySplit: decidingUntalliedPassage(item) ? null : formatPartySplit(item) }
   }
 
   if (meta.kind === 'introduced') {

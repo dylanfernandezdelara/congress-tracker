@@ -1,6 +1,5 @@
 import {
   formatBillQueryParam,
-  formatShortBillId,
   parseBillQueryParam,
 } from '@congress-tracker/shared/bill-id'
 import { PRODUCTION_ORIGIN, buildShareCopy } from '@congress-tracker/shared/share-copy'
@@ -25,7 +24,8 @@ export function feedRowKey(item: FeedItem): string {
 }
 
 export function itemMatchesBillParam(item: FeedItem, billParam: string): boolean {
-  return formatBillQueryParam(item.bill) === billParam.trim().toLowerCase()
+  const parsed = parseBillQueryParam(billParam)
+  return parsed !== null && formatBillQueryParam(item.bill) === formatBillQueryParam(parsed)
 }
 
 export function isProductionShareHost(hostname: string): boolean {
@@ -41,14 +41,6 @@ export function billShareOrigin(href = window.location.href): string {
 
 export function buildBillShareUrl(item: Pick<FeedItem, 'bill'>, href = window.location.href): string {
   return `${billShareOrigin(href)}/?bill=${formatBillQueryParam(item.bill)}`
-}
-
-/** `q=` value that matches feed bill-id search (`119-hr-1` → `H.R. 1`). */
-export function billSearchQueryFromParam(billParam: string): string | null {
-  const parsed = parseBillQueryParam(billParam)
-  if (parsed) return formatShortBillId(parsed.type, parsed.number)
-  const trimmed = billParam.trim()
-  return trimmed || null
 }
 
 /**

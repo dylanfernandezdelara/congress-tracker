@@ -29,27 +29,6 @@ export type ShareCopy = {
   text: string
 }
 
-/** Loose digest parse so title-only intros still yield a headline. */
-export function parseShareDigestJson(json: string | null | undefined): {
-  headline: string | null
-  whatItDoes: string | null
-} {
-  if (!json?.trim()) return { headline: null, whatItDoes: null }
-  try {
-    const parsed: unknown = JSON.parse(json)
-    if (!parsed || typeof parsed !== 'object') {
-      return { headline: null, whatItDoes: null }
-    }
-    const record = parsed as Record<string, unknown>
-    const headline = typeof record.headline === 'string' ? record.headline.trim() || null : null
-    const whatItDoes =
-      typeof record.what_it_does === 'string' ? record.what_it_does.trim() || null : null
-    return { headline, whatItDoes }
-  } catch {
-    return { headline: null, whatItDoes: null }
-  }
-}
-
 /** Shared title/body for the share sheet and bill OG rewrite. */
 export function buildShareCopy(fields: ShareCopyFields): ShareCopy {
   const docket = formatBillDocket(fields.bill.type, fields.bill.number, fields.bill.congress)

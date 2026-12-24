@@ -71,7 +71,7 @@ Nothing else matters until these are green. `/health` must report `ok` for seven
 
 ### Sharing (the growth plan)
 
-- [ ] **S1 Bill links work for any bill,** not just the 45-day feed. Load the bill by id when it is not in the feed. After rollover this covers every 119th Congress bill.
+- [ ] **S1 Bill links work for any bill,** not just the 45-day feed. Load the bill by id when it is not in the feed. After rollover this covers every 119th Congress bill. Built 2026-12-24 (`GET /feed/bill.json`); tick once merged and checked in production.
 - [ ] **S2 Share cards with a transparent background.** From a bill or a vote: "Share" → pick a card → a PNG at story size (1080×1920) and square, transparent or on the site's paper color, with the site name and short link on it. On phones it goes through the system share sheet (Instagram, TikTok, Messages); on desktop it downloads. First cards: the bill in one sentence, the vote result with the party split, how one member voted. Built on the existing card renderer (`og-card`). Four directions for a vote card and two for a quote card are on the "Track Congress share cards" canvas (2026-12-18) for Dylan to choose from.
 - [ ] **S3 Exact-quote cards.** Same export for a quote, with the speaker, date and source on the card and a link to the moment. Sources at launch: the H1 hearing and the statements the site already ingests. Rule: no quote card from an unchecked machine transcript.
 - [ ] **S4 Shared link check on real apps:** iMessage, WhatsApp, X, Slack, and an Instagram and TikTok story using an S2 card. Owner: Dylan (needs real devices); Claude prepares the links.

@@ -2,11 +2,14 @@ import { parseBillQueryParam } from "../../../../shared/bill-id";
 import { ogCardImagePath, ogCardVersion } from "../../../../shared/og-card";
 import type { Env } from "../config";
 import { buildOgCardHtml } from "./og-card-html";
-import { loadOgCardModel } from "./og-card-model";
+import { edgeCache, lookupBill } from "../storage/bill";
+import { ogCardModelFromItem } from "./og-card-model";
 import type { OgRenderer } from "./og-render";
 
 export const OG_IMAGE_CACHE_CONTROL = "public, max-age=86400, s-maxage=604800, immutable";
 export const OG_IMAGE_FALLBACK_CACHE_CONTROL = "public, max-age=300";
+
+const OG_IMAGE_LIVE_TIMEOUT_MS = 8_000;
 
 const OG_PATH_RE = /^\/og\/bill\/([^/]+)\.png$/;
 
@@ -16,7 +19,7 @@ const TRANSPARENT_PNG_BASE64 =
 
 export type OgImageRouteDeps = {
   render?: OgRenderer;
-  loadModel?: typeof loadOgCardModel;
+  lookup?: typeof lookupBill;
   cache?: Cache;
 };
 
@@ -63,12 +66,6 @@ async function staticFallbackResponse(env: Env, url: URL): Promise<Response> {
   return transparentPngResponse();
 }
 
-/** Workers' `caches.default`; undefined outside the Workers runtime (unit tests). */
-function edgeCache(): Cache | undefined {
-  const scope = globalThis as { caches?: { default?: Cache } };
-  return scope.caches?.default;
-}
-
 async function defaultRender(html: string): Promise<Response> {
   const { renderOgCardPng } = await import("./og-render");
   return renderOgCardPng(html);
@@ -101,7 +98,7 @@ export function ogImageCacheKey(
 
 /**
  * GET `/og/bill/:bill.png` — rendered tally card, Cache API, static PNG fallback.
- * The model (a few D1 reads) is loaded before the cache lookup so the key can
+ * The bill is looked up before the cache lookup so the key can
  * carry the real content version; only the WASM render is behind the cache.
  */
 export async function handleOgImageRoute(params: {
@@ -122,21 +119,23 @@ export async function handleOgImageRoute(params: {
     return plainText(404, "Not Found");
   }
 
-  const loadModel = deps?.loadModel ?? loadOgCardModel;
+  const lookup = deps?.lookup ?? lookupBill;
   const render = deps?.render ?? defaultRender;
 
   try {
-    const loaded = await loadModel(env, bill);
-    if (!loaded.ok) {
+    const found = await lookup(env, bill, { origin: url.origin, liveTimeoutMs: OG_IMAGE_LIVE_TIMEOUT_MS, ctx });
+    // Cards are cached for a week, so one that might show an old status is not drawn.
+    if (found.status !== "found" || !found.status_checked) {
       return staticFallbackResponse(env, url);
     }
+    const model = ogCardModelFromItem(found.item);
 
     const cache = deps?.cache ?? edgeCache();
-    const cacheKey = ogImageCacheKey(url.origin, bill, ogCardVersion(loaded.model));
+    const cacheKey = ogImageCacheKey(url.origin, bill, ogCardVersion(model));
     const cached = cache ? await cache.match(cacheKey) : undefined;
     if (cached) return cached;
 
-    const rendered = await render(buildOgCardHtml(loaded.model));
+    const rendered = await render(buildOgCardHtml(model));
     const response = new Response(rendered.body, {
       status: 200,
       headers: {

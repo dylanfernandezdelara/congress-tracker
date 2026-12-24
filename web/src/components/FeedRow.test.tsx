@@ -176,7 +176,7 @@ describe('FeedRow', () => {
 
     render(<FeedRow item={item} isExpanded={false} onToggle={() => {}} />)
 
-    expect(screen.queryByText('Plain-English summary coming soon.')).not.toBeInTheDocument()
+    expect(screen.queryByText('We haven’t written a plain-English summary of this bill yet.')).not.toBeInTheDocument()
     const teaser = document.querySelector('.feed-row-teaser')
     expect(teaser?.textContent).toMatch(/This bill provides support/i)
     // Collapsed card uses the first CRS sentence only — not the repeated paragraphs.
@@ -192,7 +192,7 @@ describe('FeedRow', () => {
       />,
     )
 
-    expect(screen.getByText('Plain-English summary coming soon.')).toBeInTheDocument()
+    expect(screen.getByText('We haven’t written a plain-English summary of this bill yet.')).toBeInTheDocument()
   })
 
   it('keeps pending summary visible in the detail panel when expanded', () => {
@@ -205,7 +205,7 @@ describe('FeedRow', () => {
     )
 
     expect(document.querySelector('.feed-row-teaser')).not.toBeInTheDocument()
-    expect(screen.getByText('Plain-English summary coming soon.')).toBeInTheDocument()
+    expect(screen.getByText('We haven’t written a plain-English summary of this bill yet.')).toBeInTheDocument()
   })
 
   it('shows a short complete CRS sentence when expanded without a digest and keeps full CRS in disclosure', () => {

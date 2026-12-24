@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import { fetchFeed } from '../api/client'
-import type { FeedItem, FeedPageResponse } from '../api/types'
+import { fetchBill, fetchFeed } from '../api/client'
+import { ApiError } from '../api/fetchJson'
+import type { BillResponse, FeedItem, FeedPageResponse } from '../api/types'
 import { FEED_PAGE_SIZE } from '../constants/feed'
 import {
   LEGACY_QUOTE_QUERY_PARAM,
-  billSearchQueryFromParam,
   clearBillDeepLinkParams,
   feedRowKey,
   formatBillQueryParam,
   itemMatchesBillParam,
+  parseBillQueryParam,
 } from '../utils/billDeepLink'
 import { parseChamberFilter, type ChamberFilter } from '../utils/chamberFilter'
 import {
@@ -22,9 +23,18 @@ import {
 } from '../utils/feedAdvancedFilters'
 
 const SEARCH_DEBOUNCE_MS = 300
-/** Unfiltered `q=` lookup after filters hide a shared bill. Feed `total` is capped at 50. */
-const DEEP_LINK_LOOKUP_LIMIT = 50
-type DeepLinkPhase = 'searching' | 'lookup' | 'done'
+
+/** What to tell the reader about a `?bill=` link whose bill is not among the loaded rows. */
+export type LinkedBillNotice =
+  | 'loading'
+  /** The id in the link is not a bill id. */
+  | 'malformed'
+  /** Congress.gov has no such bill. */
+  | 'not_found'
+  /** The bill could not be loaded right now. */
+  | 'unavailable'
+  /** Shown, but its latest status could not be checked. */
+  | 'unchecked'
 
 type FeedFilters = AdvancedFeedFilters & {
   chamber: ChamberFilter | null
@@ -98,7 +108,9 @@ export function useFeedPagination() {
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
   const [feedSettled, setFeedSettled] = useState(false)
-  const [billMissingNotice, setBillMissingNotice] = useState(false)
+  const [linkedBillNotice, setLinkedBillNotice] = useState<LinkedBillNotice | null>(null)
+  /** The `?bill=` bill when it is not in the loaded feed rows; shown above them. */
+  const [linkedItem, setLinkedItem] = useState<FeedItem | null>(null)
 
   const requestIdRef = useRef(0)
   const appendLockRef = useRef(false)
@@ -109,7 +121,7 @@ export function useFeedPagination() {
    *  settles — otherwise the replace fails its requestId check. */
   const replaceInFlightRef = useRef(false)
   const deepLinkBillRef = useRef<string | null>(null)
-  const deepLinkPhaseRef = useRef<DeepLinkPhase>('done')
+  const deepLinkPendingRef = useRef(false)
   /** Filters+bill tuple currently being searched or already resolved for deep link. */
   const deepLinkQueryRef = useRef<string | null>(null)
   const filtersRef = useRef(filters)
@@ -126,7 +138,7 @@ export function useFeedPagination() {
   }, [])
 
   const clearDeepLinkState = useCallback(() => {
-    deepLinkPhaseRef.current = 'done'
+    deepLinkPendingRef.current = false
     deepLinkBillRef.current = null
     deepLinkQueryRef.current = null
   }, [])
@@ -224,44 +236,40 @@ export function useFeedPagination() {
     [pageSize],
   )
 
-  const lookupDeepLinkBill = useCallback(
-    async (target: string, q: string) => {
-      if (appendLockRef.current) return
-      appendLockRef.current = true
-      const requestId = ++requestIdRef.current
-      lastFeedModeRef.current = 'append'
-      setIsLoadingMore(true)
-      try {
-        const page = await fetchFeed({ limit: DEEP_LINK_LOOKUP_LIMIT, offset: 0, q })
-        if (requestId !== requestIdRef.current) return
-        if (deepLinkBillRef.current !== target) return
-        const match = page.items.find((item) => itemMatchesBillParam(item, target))
-        if (!match) {
-          deepLinkPhaseRef.current = 'done'
-          setBillMissingNotice(true)
-          return
-        }
-        setItems((prev) => {
-          if (prev.some((item) => itemMatchesBillParam(item, target))) return prev
-          return [match, ...prev]
-        })
-      } catch {
-        if (requestId !== requestIdRef.current) return
-        // Keep previously loaded rows; do not treat a failed lookup as missing.
-        deepLinkPhaseRef.current = 'done'
-      } finally {
-        if (requestId === requestIdRef.current) {
-          appendLockRef.current = false
-          setIsLoadingMore(false)
-        }
+  const loadLinkedBill = useCallback(
+    async (target: string) => {
+      const parsed = parseBillQueryParam(target)
+      if (!parsed) {
+        setLinkedBillNotice('malformed')
+        return
       }
+      setLinkedBillNotice('loading')
+      let response: BillResponse
+      try {
+        response = await fetchBill(formatBillQueryParam(parsed))
+      } catch (error) {
+        if (deepLinkBillRef.current !== target) return
+        setLinkedBillNotice(error instanceof ApiError && error.status === 404 ? 'not_found' : 'unavailable')
+        return
+      }
+      if (deepLinkBillRef.current !== target) return
+      const rowKey = feedRowKey(response.item)
+      setLinkedItem(response.item)
+      setLinkedBillNotice(response.status_checked ? null : 'unchecked')
+      setExpandedKey(rowKey)
+      requestAnimationFrame(() => scrollRowIntoView(rowKey))
     },
-    [],
+    [setExpandedKey],
   )
+
+  const retryLinkedBill = useCallback(() => {
+    if (billParam) void loadLinkedBill(billParam)
+  }, [billParam, loadLinkedBill])
 
   const reloadFeed = useCallback(() => {
     setExpandedKey(null)
-    setBillMissingNotice(false)
+    setLinkedItem(null)
+    setLinkedBillNotice(null)
     clearDeepLinkState()
     replaceSearchParams((params) => {
       clearBillDeepLinkParams(params)
@@ -274,7 +282,7 @@ export function useFeedPagination() {
       const next = parseSearchQuery(raw)
       setDraftQuery(next)
       setExpandedKey(null)
-      setBillMissingNotice(false)
+      setLinkedBillNotice(null)
       replaceSearchParams((params) => {
         if (next) params.set('q', next)
         else params.delete('q')
@@ -305,6 +313,7 @@ export function useFeedPagination() {
     const prev = loadedFilterRef.current
     if (prev !== undefined && !filtersEqual(prev, filters)) {
       setExpandedKey(null)
+      setLinkedItem(null)
       setFeedError(null)
     }
     loadedFilterRef.current = filters
@@ -321,7 +330,7 @@ export function useFeedPagination() {
   const patchAdvancedFilters = useCallback(
     (patch: Partial<AdvancedFeedFilters>) => {
       setExpandedKey(null)
-      setBillMissingNotice(false)
+      setLinkedBillNotice(null)
       clearDeepLinkState()
       replaceSearchParams((params) => {
         const current = parseAdvancedFeedFilters(params)
@@ -335,7 +344,7 @@ export function useFeedPagination() {
   const setChamberFilter = useCallback(
     (next: ChamberFilter | null) => {
       setExpandedKey(null)
-      setBillMissingNotice(false)
+      setLinkedBillNotice(null)
       clearDeepLinkState()
       replaceSearchParams((params) => {
         if (next) params.set('chamber', next)
@@ -383,20 +392,20 @@ export function useFeedPagination() {
           clearBillDeepLinkParams(params)
         })
       } else {
-        deepLinkPhaseRef.current = 'done'
+        deepLinkPendingRef.current = false
         deepLinkBillRef.current = bill
         deepLinkQueryRef.current = deepLinkQueryKey(filtersRef.current, bill)
         replaceSearchParams((params) => {
           params.set('bill', bill)
         })
       }
-      setBillMissingNotice(false)
+      setLinkedBillNotice(null)
     },
     [clearDeepLinkState, replaceSearchParams, setExpandedKey],
   )
 
-  const dismissBillMissingNotice = useCallback(() => {
-    setBillMissingNotice(false)
+  const dismissLinkedBillNotice = useCallback(() => {
+    setLinkedBillNotice(null)
     clearDeepLinkState()
     replaceSearchParams((params) => {
       clearBillDeepLinkParams(params)
@@ -407,77 +416,39 @@ export function useFeedPagination() {
   useEffect(() => {
     if (!billParam) {
       clearDeepLinkState()
-      setBillMissingNotice(false)
+      setLinkedBillNotice(null)
       return
     }
     const queryKey = deepLinkQueryKey(filters, billParam)
     if (deepLinkQueryRef.current === queryKey) return
     deepLinkQueryRef.current = queryKey
     deepLinkBillRef.current = billParam
-    deepLinkPhaseRef.current = 'searching'
-    setBillMissingNotice(false)
+    deepLinkPendingRef.current = true
+    setLinkedBillNotice(null)
+    setLinkedItem(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filterDepsKey covers filter identity
   }, [billParam, filterDepsKey, clearDeepLinkState])
 
-  // Deep-link: after pages load, find the bill or keep appending until exhausted.
+  // Deep-link: once the first page is in, open the bill there, or load it by id.
   useEffect(() => {
-    const phase = deepLinkPhaseRef.current
-    if (replaceInFlightRef.current) return
-    if (phase !== 'searching' && phase !== 'lookup') return
+    if (!deepLinkPendingRef.current || replaceInFlightRef.current) return
     if (isInitialLoading || isLoadingMore) return
-    // Don't treat a failed fetch as "bill missing".
-    if (feedError) return
-
     const target = deepLinkBillRef.current
-    if (!target) {
-      deepLinkPhaseRef.current = 'done'
-      return
-    }
+    deepLinkPendingRef.current = false
+    if (!target) return
 
     const found = items.find((item) => itemMatchesBillParam(item, target))
-    if (found) {
-      const rowKey = feedRowKey(found)
-      setExpandedKey(rowKey)
-      deepLinkPhaseRef.current = 'done'
-      // Scroll after paint so the expanded panel is in the DOM.
-      requestAnimationFrame(() => {
-        scrollRowIntoView(rowKey)
-      })
+    if (!found) {
+      void loadLinkedBill(target)
       return
     }
-
-    if (phase === 'searching') {
-      if (hasMore) {
-        void loadFeedPage(nextOffset, 'append', filtersRef.current)
-        return
-      }
-      // Filtered pages are exhausted. One unfiltered bill-id search so a share
-      // landing is not a dead homepage when filters hid an in-feed bill.
-      const q = billSearchQueryFromParam(target)
-      if (!q) {
-        deepLinkPhaseRef.current = 'done'
-        setBillMissingNotice(true)
-        return
-      }
-      deepLinkPhaseRef.current = 'lookup'
-      void lookupDeepLinkBill(target, q)
-      return
-    }
-
-    deepLinkPhaseRef.current = 'done'
-    setBillMissingNotice(true)
-  }, [
-    billParam,
-    items,
-    hasMore,
-    isInitialLoading,
-    isLoadingMore,
-    feedError,
-    loadFeedPage,
-    lookupDeepLinkBill,
-    nextOffset,
-    setExpandedKey,
-  ])
+    const rowKey = feedRowKey(found)
+    setExpandedKey(rowKey)
+    // Scroll after paint so the expanded panel is in the DOM.
+    requestAnimationFrame(() => {
+      scrollRowIntoView(rowKey)
+    })
+  }, [billParam, items, isInitialLoading, isLoadingMore, loadLinkedBill, setExpandedKey])
 
   const advancedFilters: AdvancedFeedFilters = {
     state: filters.state,
@@ -493,7 +464,9 @@ export function useFeedPagination() {
     advancedFilters,
     searchQuery: filters.q,
     searchDraft: draftQuery,
-    items,
+    // The linked bill keeps its place on top if a later page also has it.
+    items: linkedItem ? items.filter((item) => feedRowKey(item) !== feedRowKey(linkedItem)) : items,
+    linkedItem,
     total: Math.max(total, items.length),
     hasMore,
     feedError,
@@ -501,7 +474,7 @@ export function useFeedPagination() {
     isLoadingMore,
     expandedRowKey,
     feedSettled,
-    billMissingNotice,
+    linkedBillNotice,
     /** Bill the URL deep-links to (also set when a reader expands a row). */
     billParam,
     lastFeedModeRef,
@@ -514,6 +487,7 @@ export function useFeedPagination() {
     submitSearch,
     clearSearch,
     toggleRow,
-    dismissBillMissingNotice,
+    dismissLinkedBillNotice,
+    retryLinkedBill,
   }
 }

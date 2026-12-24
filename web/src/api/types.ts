@@ -4,6 +4,7 @@ import type { BillLifecycle } from '@congress-tracker/shared/lifecycle-api-types
 export type { BillDigestContent, BillLifecycle }
 
 export type {
+  BillResponse,
   FeedBill,
   FeedChamber,
   FeedCompanionVote,
@@ -11,6 +12,7 @@ export type {
   FeedPageResponse,
   FeedPassageVote,
   FeedPrimarySponsor,
+  FeedUntalliedPassage,
 } from '@congress-tracker/shared/feed-api-types'
 
 export type {

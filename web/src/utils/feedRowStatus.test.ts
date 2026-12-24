@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { makeFeedItem } from '../test/feedItemFixtures'
+import { getBillLifecycleStages } from './billLifecycleStages'
+import { getFeedRowDisplayDate } from './feedRowLabels'
 import { getFeedRowStatus } from './feedRowStatus'
 import { readableMemberName } from './sponsorLabels'
 
@@ -22,6 +24,26 @@ describe('getFeedRowStatus', () => {
     })
     expect(status.text).toBe('Passed the Senate 52–47')
     expect(status.partySplit).toBe('R 47–2 · D 14–30')
+  })
+
+  it('says how a bill passed when no roll call was taken', () => {
+    const voice = { chamber: 'House' as const, date: '2026-07-01', result: 'Passed' as const, how: 'voice' as const }
+    const item = makeFeedItem({ untallied_passages: [voice], latest_activity_date: '2026-07-01' })
+    const status = getFeedRowStatus(item)
+    expect(status.text).toBe('Passed the House by voice vote')
+    // The Senate roll call's party split does not belong to the House voice vote.
+    expect(status.partySplit).toBeNull()
+    expect(getFeedRowDisplayDate(item)).toEqual({ iso: '2026-07-01', kind: 'vote' })
+    expect(getBillLifecycleStages(item).stages.map((s) => [s.key, s.state])).toEqual([
+      ['introduced', 'done'],
+      ['senate', 'done'],
+      ['house', 'done'],
+      ['to_president', 'current'],
+      ['outcome', 'pending'],
+    ])
+
+    const earlier = makeFeedItem({ untallied_passages: [{ ...voice, date: '2026-05-01' }] })
+    expect(getFeedRowStatus(earlier).text).toBe('Passed the Senate 52–47')
   })
 
   it('flags a summary written before most of the text changed', () => {

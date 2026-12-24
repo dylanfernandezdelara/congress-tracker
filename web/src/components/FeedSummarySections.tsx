@@ -40,6 +40,9 @@ function PrimarySummarySection({ primary }: { primary: FeedSummaryPrimary }) {
         <section className="feed-row-detail-section">
           <h3 className="feed-row-detail-heading">Summary</h3>
           <p className="feed-row-summary-body">{primary.text}</p>
+          <p className="feed-row-summary-provisional">
+            Official summary from the Congressional Research Service. We haven&rsquo;t written a plain-English one yet.
+          </p>
         </section>
       )
     case 'none':

@@ -93,13 +93,15 @@ export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
       : null
   const defectorsByRoll = useRollDefectors(item.passage_votes)
   const sponsorDisplay = primarySponsorDisplay(item.primary_sponsor)
-  const hasVotes = item.passage_votes.length > 0
+  const untalliedPassages = item.untallied_passages ?? []
+  const hasVotes = item.passage_votes.length > 0 || untalliedPassages.length > 0
   const voteHistory = (
     <section className="feed-row-detail-section feed-row-detail-section--votes">
       <h3 className="feed-row-detail-heading">Vote history</h3>
       <PassageVoteDetails
         votes={item.passage_votes}
         defectorsByRoll={defectorsByRoll}
+        untalliedPassages={untalliedPassages}
         companionVotes={item.companion_votes ?? []}
       />
     </section>

@@ -7,6 +7,7 @@ import {
   formatDateRange,
   formatDaysSinceHousePassage,
   formatSenateWaitingSince,
+  formatBillDate,
   formatVoteDate,
   formatWeekdayVoteDate,
   getBillColloquialName,
@@ -45,6 +46,14 @@ describe('getBillColloquialName', () => {
 describe('formatVoteDate', () => {
   it('formats ISO dates as short month and day', () => {
     expect(formatVoteDate('2026-06-30')).toBe('Jun 30')
+  })
+})
+
+describe('formatBillDate', () => {
+  it('adds the year once the day alone could mean another year', () => {
+    const now = new Date('2027-01-05T12:00:00')
+    expect(formatBillDate('2026-12-21', now)).toBe('Dec 21')
+    expect(formatBillDate('2025-04-24', now)).toBe('Apr 24, 2025')
   })
 })
 

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { BillLifecycleStage } from '../utils/billLifecycleStages'
 import { BillPipeline } from './BillPipeline'
@@ -19,6 +19,14 @@ const stages: BillLifecycleStage[] = [
 ]
 
 describe('BillPipeline', () => {
+  // Dates gain a year once they are old; read these fixtures from the summer they describe.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-01T12:00:00') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('renders stage labels, dates, and states', () => {
     const { container } = render(
       <BillPipeline stages={stages} detail={stages[4]?.detail ?? null} />,

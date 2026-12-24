@@ -5,16 +5,18 @@ import {
   PRODUCTION_ORIGIN,
   buildBillOgFields,
   buildShareCopy,
-  parseShareDigestJson,
 } from "../../../../shared/share-copy";
 import { ogCardImagePath, ogCardVersion, type OgCardModel } from "../../../../shared/og-card";
 import type { Env } from "../config";
-import { getDigest, type DigestRow } from "../d1/digests";
-import { loadOgCardModel } from "./og-card-model";
+import type { FeedItem } from "../../../../shared/feed-api-types";
+import { lookupBill } from "../storage/bill";
+import { ogCardModelFromItem } from "./og-card-model";
 import { isProductionPipelineHost } from "./pipeline-auth";
 
 export { OG_DESCRIPTION_MAX_CHARS, PRODUCTION_ORIGIN };
 export const BILL_OG_CACHE_CONTROL = "public, max-age=300";
+/** The reader sees nothing until the document arrives, so a slow Congress.gov gives way to the plain shell. */
+const BILL_OG_LIVE_TIMEOUT_MS = 3_000;
 
 export type ShareMetaFields = {
   title: string;
@@ -189,21 +191,15 @@ export function rewriteShareMeta(html: string, fields: ShareMetaFields): string 
   return next;
 }
 
-export function ogFieldsFromDigest(
-  row: DigestRow | null,
-  bill: { congress: number; type: string; number: number }
-): ShareMetaFields | null {
-  if (!row) return null;
-  const parsed = parseShareDigestJson(row.digest_json);
+export function ogFieldsFromItem(item: FeedItem): ShareMetaFields {
   const copy = buildShareCopy({
-    headline: parsed.headline,
-    whatItDoes: parsed.whatItDoes,
-    crsSummary: row.raw_summary_text,
-    title: row.title,
-    bill,
+    headline: item.digest?.headline,
+    whatItDoes: item.digest?.what_it_does,
+    crsSummary: item.raw_summary_text,
+    title: item.bill.title,
+    bill: item.bill,
   });
-  if (!copy.title && !copy.text) return null;
-  return buildBillOgFields(copy, bill);
+  return buildBillOgFields(copy, item.bill);
 }
 
 function billOgHeaders(shell: Response): Headers {
@@ -225,7 +221,8 @@ function billOgHeaders(shell: Response): Headers {
  */
 export async function tryRewriteBillOg(
   request: Request,
-  env: Env
+  env: Env,
+  ctx?: Pick<ExecutionContext, "waitUntil">
 ): Promise<Response | null> {
   const url = new URL(request.url);
   if (!isBillOgDocumentRequest(request, url)) return null;
@@ -244,20 +241,18 @@ export async function tryRewriteBillOg(
   const parsed = parseBillQueryParam(url.searchParams.get("bill"));
   if (!parsed) return shell;
 
-  const row = await getDigest(env.DB, parsed.congress, parsed.type, parsed.number);
-  if (!row) return shell;
-  // An old quote link (`&quote=`) gets the bill's card; quotes are no longer shared.
-  let fields = ogFieldsFromDigest(row, parsed);
-  if (!fields) return shell;
-
-  // The dynamic card is an enhancement: any model failure keeps the static image.
+  // The page itself works without these tags, so any failure or a slow Congress.gov serves the plain shell.
+  let fields: ShareMetaFields;
   try {
-    const card = await loadOgCardModel(env, parsed, { digestRow: row });
-    if (card.ok) {
-      fields = { ...fields, ...ogImageFields(parsed, card.model, publicShareOrigin(url)) };
+    const found = await lookupBill(env, parsed, { origin: url.origin, liveTimeoutMs: BILL_OG_LIVE_TIMEOUT_MS, ctx });
+    if (found.status !== "found") return shell;
+    fields = ogFieldsFromItem(found.item);
+    if (found.status_checked) {
+      fields = { ...fields, ...ogImageFields(parsed, ogCardModelFromItem(found.item), publicShareOrigin(url)) };
     }
   } catch (err: unknown) {
-    console.warn("bill_og_card_model_failed", err);
+    console.warn("bill_og_lookup_failed", err);
+    return shell;
   }
 
   const shellHtml = await shell.text();

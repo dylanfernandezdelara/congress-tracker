@@ -2,6 +2,7 @@ import type { IngestMonitorPayload } from '@congress-tracker/shared/ingest-api-t
 import { applyAdvancedFeedParams, type AdvancedFeedFilters } from '../utils/feedAdvancedFilters'
 import { fetchJson } from './fetchJson'
 import type {
+  BillResponse,
   DefectorsResponse,
   FeedPageResponse,
   MemberProfileResponse,
@@ -69,6 +70,11 @@ export async function fetchFeed(options: {
     policy: options.policy ?? null,
   })
   return fetchJson<FeedPageResponse>(`/feed/latest.json?${params}`)
+}
+
+/** One bill by its link id (`119-hr-1`), whether or not it is in the feed. */
+export async function fetchBill(billParam: string): Promise<BillResponse> {
+  return fetchJson<BillResponse>(`/feed/bill.json?${new URLSearchParams({ bill: billParam })}`)
 }
 
 export async function fetchMembersSearch(options: {

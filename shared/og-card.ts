@@ -6,7 +6,9 @@
  */
 import { formatBillDocket, formatBillQueryParam, formatShortBillId, trimDisplayTitle } from './bill-id'
 import { proceduralHeadline } from './procedural-titles'
+import type { FeedUntalliedPassage } from './feed-api-types'
 import type { RollPartySplit } from './stats-api-types'
+import { untalliedMethod } from './untallied-passage'
 
 export const OG_CARD_WIDTH = 1200
 export const OG_CARD_HEIGHT = 630
@@ -155,6 +157,7 @@ function passedVerb(result: string): 'Passed' | 'Failed' {
 /** Status copy: enactment wins, then the newest passage vote, then intro state. */
 export function buildStatusLine(params: {
   latestVote: OgCardStatusVote | null
+  untalliedPassage?: FeedUntalliedPassage | null
   becameLawDate: string | null
   vetoedDate: string | null
 }): string {
@@ -162,6 +165,12 @@ export function buildStatusLine(params: {
   if (law) return `Became law · ${law}`
   const vetoed = formatCardDate(params.vetoedDate)
   if (vetoed) return `Vetoed · ${vetoed}`
+  const untallied = params.untalliedPassage
+  if (untallied) {
+    const how = untalliedMethod(untallied)
+    const date = formatCardDate(untallied.date)
+    return `${untallied.result} ${untallied.chamber}${how ? ` ${how}` : ''}${date ? ` · ${date}` : ''}`
+  }
   const vote = params.latestVote
   if (vote) {
     const chamber = vote.chamber === 'Senate' ? 'Senate' : 'House'
@@ -199,6 +208,8 @@ export type OgCardAssembleInput = {
   officialTitle: string | null | undefined
   /** Newest passage vote on the bill, if any. */
   latestVote: OgCardStatusVote | null
+  /** A later passage by voice vote or unanimous consent; it replaces `latestVote`, and no counts are drawn. */
+  untalliedPassage?: FeedUntalliedPassage | null
   /** Per-party splits for `latestVote`; empty when not ingested. */
   partySplits: RollPartySplit[]
   becameLawDate: string | null | undefined
@@ -217,7 +228,8 @@ export function assembleOgCardModel(input: OgCardAssembleInput): OgCardModel {
     (digestHeadline ? trimDisplayTitle(digestHeadline) : null) ||
     (officialTitle ? proceduralHeadline(officialTitle) || trimDisplayTitle(officialTitle) : null) ||
     ogCardDocket(input.bill)
-  const vote = input.latestVote
+  const untallied = input.untalliedPassage ?? null
+  const vote = untallied ? null : input.latestVote
   const lawDate = formatCardDate(input.becameLawDate)
   const vetoDate = lawDate ? null : formatCardDate(input.vetoedDate)
   const chamber = vote?.chamber === 'Senate' ? 'Senate' : 'House'
@@ -229,6 +241,9 @@ export function assembleOgCardModel(input: OgCardAssembleInput): OgCardModel {
   } else if (vetoDate) {
     outcome = 'vetoed'
     outcomeLabel = 'Vetoed'
+  } else if (untallied) {
+    outcome = untallied.result === 'Failed' ? 'failed' : 'passed'
+    outcomeLabel = `${untallied.result} ${untallied.chamber}`
   } else if (vote) {
     outcome = passedVerb(vote.result) === 'Failed' ? 'failed' : 'passed'
     outcomeLabel = `${outcome === 'failed' ? 'Failed' : 'Passed'} ${chamber}`
@@ -246,6 +261,7 @@ export function assembleOgCardModel(input: OgCardAssembleInput): OgCardModel {
     outcome_date: lawDate ?? vetoDate,
     status_line: buildStatusLine({
       latestVote: vote,
+      untalliedPassage: untallied,
       becameLawDate: input.becameLawDate ?? null,
       vetoedDate: input.vetoedDate ?? null,
     }),
