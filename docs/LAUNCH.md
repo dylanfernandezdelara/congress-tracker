@@ -41,7 +41,8 @@ Mobile is where most people will open a shared link, so it is the default surfac
 |---|---|---|
 | D1 | Launch date and hook | Week of 2027-01-04, new Congress as the hook. Hearings ship as one worked example, not full coverage (see H1). |
 | D2 | Summaries account | Add OpenRouter credits (P0-1); the account ran out around 2026-12-13. Consider auto top-up. |
-| D3 | Stripe | Connected 2026-12-23. Two accounts: "DFDL Studio" (live) and a sandbox. Confirm the live account is the one donations go to (donors see its name on their statement), and whether a monthly option is wanted. |
+| D3 | Stripe | Done: donations go to DFDL Studio. Open: monthly option, yes or no. |
+| D8 | Rewrite model | Move rewrites to Haiku 5.5 ($2). |
 | D4 | Analytics | PostHog (events, funnels, feature flags, A/B tests in one). Create the project and send the project key; it is a public key. Run it without cookies so the site needs no consent banner. Turbopuffer is a search database, not analytics. |
 | D5 | Old-bill coverage | Whole-Congress summary backfill (~$20). Decide after S1 lands. |
 | D6 | Stale PRs | Done: #246 closed, #248 parked, #233 revived as $1. #244 and #245 still open. |
@@ -92,7 +93,13 @@ Nothing else matters until these are green. `/health` must report `ok` for seven
 
 ### Money and measurement
 
-- [ ] **$1 Donations.** A Stripe Payment Link behind the footer line from #233, plus a small "Buy me a coffee" button on the About surface. No paywall, no accounts. Rebase #233 (71 commits behind) and set the link (D3).
+- [x] ~~**$1 Donations.**~~ Live 2026-12-23 (#233): the footer line links to a one-time, pay-what-you-want Stripe Payment Link on the DFDL Studio account ($5 suggested, $1 minimum, no tax collection). Still open: a more visible "Buy me a coffee" button, and a monthly option if Dylan wants one.
+- [ ] **$2 Summary spend (Dylan, 2026-12-23: be token efficient).** The site's only running cost is summaries, and the account ran dry without warning.
+  - Report spend per day and cost per summary by model, from `digest_spend:*` in `pipeline_state` and the stored `generator` data.
+  - Clear the backlog (1,018 queued on 2026-12-23) inside the $2 daily cap rather than raising it; batch lane first, since it is half price.
+  - Decision for Dylan: move rewrites from Sonnet 5.5 ($2 in, $10 out per million tokens) to Haiku 5.5 ($0.10, $0.50). Haiku ranked first in his round 9 rankings (19–3) at about a twentieth of the price.
+  - Skip work that changes nothing: confirm unchanged bills cost no call, and stop retrying jobs that fail on account errors.
+  - Alert on low credits and on a stalled queue (also in P0-1).
 - [ ] **A1 Analytics.** PostHog on the web app (D4): page views, bill opened, member opened, follow, share started, share completed by card type, donate clicked. Feature flags come with it for later A/B tests.
 
 ### Mobile and basics
