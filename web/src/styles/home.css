@@ -27,16 +27,20 @@
     align-items: center;
     gap: var(--space-8);
     min-width: 0;
-    width: 100%;
+    margin: 0 0 var(--space-16);
   }
 
-  @media (min-width: 640px) {
-    .feed-search {
-      width: auto;
-      flex: 1 1 auto;
-      max-width: 16rem;
-      margin-left: auto;
-    }
+  /* 16px keeps iOS Safari from zooming the page when the box is tapped. */
+  .feed-search-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .search-status,
+  .search-hint {
+    margin: 0 0 0.75rem;
+    font-size: var(--type-caption-size);
+    color: hsl(var(--twc-faint));
   }
 
   /* The field itself is the dfdl Input (underline variant); only the native search chrome is hidden here. */

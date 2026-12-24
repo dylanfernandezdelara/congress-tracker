@@ -52,8 +52,6 @@ export interface FeedPageOptions {
   offset: number;
   /** Passage-vote chamber, or originating chamber for intro-only bills. */
   chamber?: Chamber;
-  /** Optional free-text search (title, policy area, headline, bill id). */
-  q?: string;
   /** Two-letter state: bills with a primary sponsor from that state. */
   state?: string;
   /** Chamber of the primary sponsor (House/Senate via members join). */
@@ -368,7 +366,6 @@ export async function buildFeedPage(
   const offset = Math.max(0, options.offset);
   const filters = {
     chamber: options.chamber,
-    q: options.q,
     state: options.state,
     sponsorChamber: options.sponsorChamber,
     sponsor: options.sponsor,

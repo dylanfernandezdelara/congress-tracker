@@ -306,12 +306,12 @@ describe("getCompanionVotesForBills", () => {
   });
 });
 
-describe("selectFeedBills / countFeedBills chamber + q filters", () => {
+describe("selectFeedBills / countFeedBills filters", () => {
   beforeEach(() => {
     resetSchemaFlag();
   });
 
-  it("omits chamber/q filters when not provided", async () => {
+  it("omits filters when not provided", async () => {
     const { db, preparedSql, bindsBySql } = createMockDb([]);
     await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 50, 0);
     await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24");
@@ -487,77 +487,6 @@ describe("selectFeedBills / countFeedBills chamber + q filters", () => {
       "2026-06-24",
       12,
       "NY",
-    ]);
-  });
-
-  it("adds q search binds for title/policy/headline/bill-id and keeps executive UNION ALL", async () => {
-    const { db, preparedSql, bindsBySql } = createMockDb([]);
-    await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 20, 0, {
-      q: "hr1",
-    });
-    await countFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", { q: "hr1" });
-
-    const selectSql = preparedSql.find(
-      (sql) => sql.includes("WITH combined AS") && sql.includes("LIMIT ? OFFSET ?")
-    )!;
-    const countSql = preparedSql.find(
-      (sql) => sql.includes("WITH combined AS") && sql.includes("SELECT COUNT(*) AS total")
-    )!;
-    expect(selectSql).toContain("UNION ALL");
-    expect(selectSql).toContain("'vote' AS source");
-    expect(selectSql).toContain("'executive' AS source");
-    expect(selectSql).toContain("bill_lifecycle");
-    expect(selectSql).toContain("introduced_date");
-    expect(selectSql).toContain("bill_digests");
-    expect(selectSql).toContain("$.headline");
-    expect(bindsBySql.get(selectSql)).toEqual([
-      "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
-      "2026-06-24",
-      12,
-      "%hr1%",
-      "%hr1%",
-      "%hr1%",
-      "hr1%",
-      20,
-      0,
-    ]);
-    expect(bindsBySql.get(countSql)).toEqual([
-      "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
-      "2026-06-24",
-      12,
-      "%hr1%",
-      "%hr1%",
-      "%hr1%",
-      "hr1%",
-    ]);
-  });
-
-  it("ANDs chamber with q and escapes LIKE wildcards in q", async () => {
-    const { db, preparedSql, bindsBySql } = createMockDb([]);
-    await selectFeedBills(db, "2026-05-01", "2026-06-01T00:00:00.000Z", "2026-06-24", 5, 0, {
-      chamber: "Senate",
-      q: "100%",
-    });
-
-    const selectSql = preparedSql.find(
-      (sql) => sql.includes("WITH combined AS") && sql.includes("LIMIT ? OFFSET ?")
-    )!;
-    expect(selectSql).toContain("v.chamber = ?");
-    expect(selectSql).toContain(" AND ");
-    expect(bindsBySql.get(selectSql)).toEqual([
-      "2026-05-01",
-      "2026-06-01T00:00:00.000Z",
-      "2026-06-24",
-      12,
-      "Senate",
-      "%100\\%%",
-      "%100\\%%",
-      "%100\\%%",
-      "100%",
-      5,
-      0,
     ]);
   });
 });

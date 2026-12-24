@@ -240,7 +240,7 @@ describe('Home', () => {
     expect(screen.queryByText(/through Apr 10/)).not.toBeInTheDocument()
   })
 
-  it('names a chamber-filtered quiet floor and skips the notice while searching', async () => {
+  it('names a chamber-filtered quiet floor and skips the notice while filtering', async () => {
     const latest = isoUtcDaysAgo(10)
     stubHomeRouteDefaults(homeApi, { house: latest, senate: latest })
     fetchFeed.mockResolvedValue(
@@ -271,7 +271,7 @@ describe('Home', () => {
     expect(screen.queryByText(/House or Senate/)).not.toBeInTheDocument()
     unmount()
 
-    renderHome('/?q=housing')
+    renderHome('/?policy=Energy')
     expect(await screen.findByRole('heading', { name: 'Chronological timeline' })).toBeInTheDocument()
     expect(
       screen.getByText(new RegExp(`1 bill · through ${formatVoteDate(latest)}`)),
@@ -279,7 +279,7 @@ describe('Home', () => {
     expect(screen.queryByText(/No new .+ passage votes since/)).not.toBeInTheDocument()
   })
 
-  it('does not date a House-filtered search from a Senate passage on the same bill', async () => {
+  it('does not date a House-filtered topic from a Senate passage on the same bill', async () => {
     fetchFeed.mockResolvedValue(
       pageResponse([
         makeFeedItem({
@@ -301,7 +301,7 @@ describe('Home', () => {
         }),
       ]),
     )
-    renderHome('/?chamber=House&q=housing')
+    renderHome('/?chamber=House&policy=Energy')
     // Floor status waits on session watermarks; the heading renders before they land.
     const defaultChip = expectedFloorChip('2026-06-05', '2026-06-05')
     expect(defaultChip).toBe('House & Senate in recess')
@@ -447,9 +447,9 @@ describe('Home', () => {
   it('keeps both tightness rows on mobile when the feed is empty', async () => {
     mockViewport(false)
     fetchFeed.mockResolvedValue(pageResponse([], { total: 0, has_more: false }))
-    const { container } = renderHome('/?q=nomatch')
+    const { container } = renderHome()
 
-    expect(await screen.findByText(/No matches for “nomatch”/)).toBeInTheDocument()
+    expect(await screen.findByText(/No passage votes in the last/)).toBeInTheDocument()
     const tightnessMobile = container.querySelector('.home-tightness-mobile')
     expect(tightnessMobile).not.toBeNull()
     expect(container.querySelector('.home-feed-empty')?.contains(tightnessMobile)).toBe(false)
@@ -478,7 +478,7 @@ describe('Home', () => {
 
   it('opens a Senate-waiting bill without leftover feed filters', async () => {
     mockViewport(false)
-    renderHome('/?chamber=Senate&q=lands')
+    renderHome('/?chamber=Senate&policy=Energy')
 
     fireEvent.click(
       await screen.findByRole('button', {
@@ -489,12 +489,12 @@ describe('Home', () => {
     const params = screen.getByTestId('search-params').textContent ?? ''
     expect(params).toContain('bill=119-hr-33')
     expect(params).not.toContain('chamber=')
-    expect(params).not.toContain('q=')
+    expect(params).not.toContain('policy=')
   })
 
   it('keeps ?align=1 when opening a Senate-waiting bill', async () => {
     mockViewport(false)
-    renderHome('/?align=1&chamber=Senate&q=lands')
+    renderHome('/?align=1&chamber=Senate&policy=Energy')
 
     fireEvent.click(
       await screen.findByRole('button', {
@@ -506,7 +506,7 @@ describe('Home', () => {
     expect(params).toContain('bill=119-hr-33')
     expect(params).toContain('align=1')
     expect(params).not.toContain('chamber=')
-    expect(params).not.toContain('q=')
+    expect(params).not.toContain('policy=')
     expect(await screen.findByRole('list', { name: 'Linked bill' })).toBeInTheDocument()
     expect(fetchBill).toHaveBeenCalledExactlyOnceWith('119-hr-33')
   })
@@ -698,7 +698,7 @@ describe('Home', () => {
     })
 
     let releaseUnfiltered: ((value: ReturnType<typeof pageResponse>) => void) | undefined
-    fetchFeed.mockImplementation((options: { chamber?: 'House' | 'Senate'; q?: string; offset?: number }) => {
+    fetchFeed.mockImplementation((options: { chamber?: 'House' | 'Senate'; offset?: number }) => {
       if (options.chamber === 'House') {
         return Promise.resolve(pageResponse([houseOnly], { total: 1, has_more: false }))
       }
@@ -981,143 +981,6 @@ describe('Home', () => {
     await waitFor(() => {
       expect(container.querySelector('#feed-top')).not.toHaveAttribute('aria-busy')
     })
-  })
-
-  it('debounces search input, syncs ?q=, and refetches without flashing the skeleton', async () => {
-    const allItem = makeFeedItem({
-      digest: {
-        headline: 'All bills headline',
-        what_it_does: 'Summary',
-        key_points: ['Point'],
-        terms_explained: [],
-      },
-    })
-    const matchItem = makeFeedItem({
-      bill: { congress: 119, type: 'HR', number: 1, title: 'Defense Act' },
-      digest: {
-        headline: 'Defense match',
-        what_it_does: 'Summary',
-        key_points: ['Point'],
-        terms_explained: [],
-      },
-    })
-
-    fetchFeed
-      .mockResolvedValueOnce(pageResponse([allItem], { total: 1 }))
-      .mockResolvedValueOnce(pageResponse([matchItem], { total: 1 }))
-
-    const { container } = renderHome()
-    expect(await screen.findByText('All bills headline')).toBeInTheDocument()
-    expect(fetchFeed).toHaveBeenCalledTimes(1)
-
-    const input = screen.getByRole('searchbox', { name: 'Search bills' })
-    vi.useFakeTimers()
-    fireEvent.change(input, { target: { value: 'defense' } })
-    expect(fetchFeed).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      vi.advanceTimersByTime(299)
-    })
-    expect(fetchFeed).toHaveBeenCalledTimes(1)
-
-    await act(async () => {
-      vi.advanceTimersByTime(1)
-    })
-    vi.useRealTimers()
-
-    await waitFor(() => {
-      expect(fetchFeed).toHaveBeenLastCalledWith({ limit: 30, offset: 0, q: 'defense' })
-    })
-    expect(screen.getByTestId('search-params')).toHaveTextContent('q=defense')
-    expect(await screen.findByText('Defense match')).toBeInTheDocument()
-    expect(container.querySelector('.feed-row-skeleton')).toBeNull()
-  })
-
-  it('refetches immediately on Enter and clear', async () => {
-    fetchFeed.mockResolvedValue(pageResponse([makeFeedItem()], { total: 1 }))
-    renderHome()
-    expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
-
-    const input = screen.getByRole('searchbox', { name: 'Search bills' })
-    fireEvent.change(input, { target: { value: 'hr1' } })
-    fireEvent.keyDown(input, { key: 'Enter' })
-
-    // Immediately: flush pending React work without letting any timer run, so the 300ms typing debounce
-    // cannot be what fetched. Only Enter can make this pass.
-    await act(async () => {})
-    expect(fetchFeed).toHaveBeenLastCalledWith({ limit: 30, offset: 0, q: 'hr1' })
-    expect(screen.getByTestId('search-params')).toHaveTextContent('q=hr1')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
-    await waitFor(() => {
-      expect(fetchFeed).toHaveBeenLastCalledWith({ limit: 30, offset: 0 })
-    })
-    expect(screen.getByTestId('search-params').textContent).not.toContain('q=')
-  })
-
-  it('clears search on Escape from the search input', async () => {
-    fetchFeed.mockResolvedValue(pageResponse([makeFeedItem()], { total: 1 }))
-    renderHome('/?q=housing')
-    expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
-
-    const input = screen.getByRole('searchbox', { name: 'Search bills' })
-    expect(input).toHaveValue('housing')
-    fireEvent.keyDown(input, { key: 'Escape' })
-
-    await waitFor(() => {
-      expect(fetchFeed).toHaveBeenLastCalledWith({ limit: 30, offset: 0 })
-    })
-    expect(screen.getByTestId('search-params').textContent).not.toContain('q=')
-    expect(input).toHaveValue('')
-  })
-
-  it('shows search empty-state copy with a clear action and chamber context', async () => {
-    fetchFeed.mockResolvedValue(pageResponse([], { total: 0 }))
-    renderHome('/?chamber=House&q=xyz')
-
-    expect(await screen.findByText('No House matches for “xyz”.')).toBeInTheDocument()
-    expect(fetchFeed).toHaveBeenCalledWith({
-      limit: 30,
-      offset: 0,
-      chamber: 'House',
-      q: 'xyz',
-    })
-
-    // Toolbar × and empty-state CTA share the accessible name; use the empty CTA.
-    const clearActions = screen.getAllByRole('button', { name: 'Clear search' })
-    fireEvent.click(clearActions[clearActions.length - 1]!)
-    await waitFor(() => {
-      expect(fetchFeed).toHaveBeenLastCalledWith({
-        limit: 30,
-        offset: 0,
-        chamber: 'House',
-      })
-    })
-    expect(screen.getByTestId('search-params')).toHaveTextContent('chamber=House')
-    expect(screen.getByTestId('search-params').textContent).not.toContain('q=')
-  })
-
-  it('combines search with chamber and preserves bill deep links in the URL', async () => {
-    fetchBill.mockRejectedValue(new ApiError('missing', 404, 'Not Found'))
-    fetchFeed.mockResolvedValue(pageResponse([], { total: 0, has_more: false }))
-    renderHome('/?chamber=Senate&q=sample&bill=119-s-2')
-
-    await waitFor(() => {
-      expect(fetchFeed).toHaveBeenCalledWith({
-        limit: 30,
-        offset: 0,
-        chamber: 'Senate',
-        q: 'sample',
-      })
-    })
-    expect(
-      await screen.findByText(/Congress\.gov has no S\. 2/),
-    ).toBeInTheDocument()
-
-    const params = screen.getByTestId('search-params').textContent ?? ''
-    expect(params).toContain('chamber=Senate')
-    expect(params).toContain('q=sample')
-    expect(params).toContain('bill=119-s-2')
   })
 
   it('exposes a skip link targeting the main content landmark', async () => {

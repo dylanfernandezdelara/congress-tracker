@@ -126,3 +126,15 @@ export interface FeedPageResponse {
   offset: number
   has_more: boolean
 }
+
+/** One search hit: enough to recognise the bill. Its votes and status load when it is opened (`/feed/bill.json`). */
+export type SearchResult = Pick<FeedItem, 'bill' | 'policy_area' | 'digest' | 'raw_summary_text'>
+
+/** `GET /search/bills.json?q=` */
+export interface SearchResponse {
+  q: string
+  /** The query was a bill number ("hr 3000"): the first item is that bill, whether or not the site has a summary. */
+  is_bill_number: boolean
+  items: SearchResult[]
+  has_more: boolean
+}

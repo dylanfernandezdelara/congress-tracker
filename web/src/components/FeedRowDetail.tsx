@@ -6,14 +6,14 @@ import { shareBill } from '../utils/billDeepLink'
 import { congressGovBillUrl } from '../utils/billLabels'
 import { buildBillJourney } from '../utils/billJourney'
 import { getBillLifecycleStages } from '../utils/billLifecycleStages'
-import { getFeedSummaryContent, isProceduralFeedItem } from '../utils/feedRowLabels'
+import { isProceduralFeedItem } from '../utils/feedRowLabels'
 import { primarySponsorDisplay } from '../utils/sponsorLabels'
 import { useRollDefectors } from '../hooks/useRollDefectors'
 import { BillPipeline } from './BillPipeline'
+import { BillSummary } from './BillSummary'
 import { BillTextChangesSection } from './BillTextChangesSection'
 import { ShareIcon } from './ShareIcon'
 import { FeedRowExecutiveQuote } from './FeedRowExecutiveQuote'
-import { FeedSummarySections } from './FeedSummarySections'
 import { MemberProfileTrigger } from './MemberProfileTrigger'
 import { PassageVoteDetails } from './PassageVoteDetails'
 
@@ -85,7 +85,6 @@ function ExecutiveContextSection({ item }: { item: FeedItem }) {
 export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
   const sourceUrl = congressGovBillUrl(item.bill.congress, item.bill.type, item.bill.number)
   const isProcedural = isProceduralFeedItem(item)
-  const summary = getFeedSummaryContent(item)
   const { stages, terminalStatus } = getBillLifecycleStages(item)
   const pipelineDetail =
     terminalStatus === 'became_law_unsigned' || terminalStatus === 'pending_signature'
@@ -136,10 +135,7 @@ export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
         </button>
       </div>
 
-      <FeedSummarySections
-        content={summary}
-        textUrl={`${sourceUrl}/text`}
-      />
+      <BillSummary item={item} textUrl={`${sourceUrl}/text`} />
 
       {item.text_changes ? <BillTextChangesSection changes={item.text_changes} /> : null}
 

@@ -1,5 +1,4 @@
 import { originBillTypesSqlList } from "../../../../shared/bill-id";
-import { FEED_SEARCH_MAX_LENGTH } from "../constants";
 import {
   partySqlAliases,
   type FeedChamberFilter,
@@ -11,32 +10,12 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
 
-/**
- * Normalize a feed `q` query: trim, treat empty as omitted, silently truncate.
- */
-export function normalizeFeedSearchQuery(
-  raw: string | null | undefined
-): string | undefined {
-  if (raw == null) return undefined;
-  const trimmed = raw.trim();
-  if (trimmed === "") return undefined;
-  return trimmed.length > FEED_SEARCH_MAX_LENGTH
-    ? trimmed.slice(0, FEED_SEARCH_MAX_LENGTH)
-    : trimmed;
-}
-
-/** Alphanumeric-only form used for bill id prefix matching (hr1, H.R. 1 → hr1). */
-export function stripBillIdQuery(q: string): string {
-  return q.replace(/[^a-zA-Z0-9]/g, "");
-}
-
 export type FeedFilterOptions = {
   /**
    * Passage-vote chamber, or originating chamber for intro-only bills
    * (no passage votes yet).
    */
   chamber?: FeedChamberFilter;
-  q?: string;
   /** Two-letter primary-sponsor state code. */
   state?: string;
   /** Chamber of the primary sponsor (via members join). */
@@ -54,7 +33,7 @@ export type FeedFilterOptions = {
 /**
  * WHERE clause fragments for selectFeedBills / countFeedBills.
  * Filters combine with AND. Sponsor facets share one EXISTS so they apply to
- * the same primary sponsor. Bills without digests still match on bill id for `q`.
+ * the same primary sponsor.
  */
 export function buildFeedFilterClause(options: FeedFilterOptions = {}): {
   sql: string;
@@ -148,43 +127,6 @@ export function buildFeedFilterClause(options: FeedFilterOptions = {}): {
            AND d.policy_area = ?
        )`);
     binds.push(options.policy);
-  }
-
-  const q = options.q;
-  if (q) {
-    const substring = `%${escapeLikePattern(q.toLowerCase())}%`;
-    const stripped = stripBillIdQuery(q).toLowerCase();
-    const digestMatch = `(
-            (d.title IS NOT NULL AND LOWER(d.title) LIKE ? ESCAPE '\\')
-            OR (d.policy_area IS NOT NULL AND LOWER(d.policy_area) LIKE ? ESCAPE '\\')
-            OR (
-              d.digest_json IS NOT NULL
-              AND json_valid(d.digest_json) = 1
-              AND LOWER(COALESCE(
-                json_extract(
-                  CASE WHEN json_valid(d.digest_json) = 1 THEN d.digest_json END,
-                  '$.headline'
-                ),
-                ''
-              )) LIKE ? ESCAPE '\\'
-            )
-          )`;
-    const digestExists = `EXISTS (
-         SELECT 1 FROM bill_digests d
-         WHERE d.congress = combined.bill_congress
-           AND UPPER(d.bill_type) = combined.bill_type
-           AND d.number = combined.bill_number
-           AND ${digestMatch}
-       )`;
-
-    if (stripped.length > 0) {
-      clauses.push(`(${digestExists}
-       OR LOWER(combined.bill_type || CAST(combined.bill_number AS TEXT)) LIKE ? ESCAPE '\\')`);
-      binds.push(substring, substring, substring, `${escapeLikePattern(stripped)}%`);
-    } else {
-      clauses.push(digestExists);
-      binds.push(substring, substring, substring);
-    }
   }
 
   return {

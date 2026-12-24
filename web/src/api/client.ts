@@ -12,6 +12,7 @@ import type {
   TightnessStatsResponse,
   RecentConfirmationsResponse,
   RecentLawsResponse,
+  SearchResponse,
   SessionStatsResponse,
   VoteDefectorsResponse,
 } from './types'
@@ -48,7 +49,6 @@ export async function fetchFeed(options: {
   limit: number
   offset: number
   chamber?: 'House' | 'Senate'
-  q?: string
 } & Partial<AdvancedFeedFilters>): Promise<FeedPageResponse> {
   const params = new URLSearchParams({
     limit: String(options.limit),
@@ -56,10 +56,6 @@ export async function fetchFeed(options: {
   })
   if (options.chamber) {
     params.set('chamber', options.chamber)
-  }
-  const q = options.q?.trim()
-  if (q) {
-    params.set('q', q)
   }
   applyAdvancedFeedParams(params, {
     state: options.state ?? null,
@@ -75,6 +71,11 @@ export async function fetchFeed(options: {
 /** One bill by its link id (`119-hr-1`), whether or not it is in the feed. */
 export async function fetchBill(billParam: string): Promise<BillResponse> {
   return fetchJson<BillResponse>(`/feed/bill.json?${new URLSearchParams({ bill: billParam })}`)
+}
+
+/** Bills the site has a summary of, by keyword or bill number. */
+export async function searchBills(q: string): Promise<SearchResponse> {
+  return fetchJson<SearchResponse>(`/search/bills.json?${new URLSearchParams({ q })}`)
 }
 
 export async function fetchMembersSearch(options: {
