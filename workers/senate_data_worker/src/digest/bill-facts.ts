@@ -8,10 +8,12 @@ import type { DigestBillInput, DigestVote } from "./prompt";
  *   "Passed/agreed to in House: On motion to suspend the rules and pass the bill Agreed to by the Yeas and Nays: (2/3 required): 378 - 10 (Roll no. 290)."
  *   "Passed/agreed to in Senate: Submitted in the Senate, considered, and agreed to without amendment … by Unanimous Consent."
  *   "Failed of passage/not agreed to in House: On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 250 - 170 (Roll no. 221)."
+ * Since fall 2026 some read "Passed House: …", "Passed Senate: …" or "Agreed to in House: …" instead. The colon tells
+ * them from the Senate's own line for the same vote ("Passed Senate without amendment by …"), which would count twice.
  * Every passage counts, including voice votes and unanimous consent, which never produce a roll call.
  */
 
-const OUTCOME_RE = /^(Passed\/agreed to|Failed of passage\/not agreed to) in (House|Senate):?\s*(.*)$/i;
+const OUTCOME_RE = /^(Passed\/agreed to in|Failed of passage\/not agreed to in|(?:Passed|Agreed to in)(?= \w+:)) (House|Senate):?\s*(.*)$/i;
 const RESOLVING_RE = /^Resolving differences -- (House|Senate) actions:\s*(.*)$/i;
 /**
  * Tallies only in their exact vote wording, never any "N - N" (Congressional Record pages read "CR S8-500"):
@@ -70,7 +72,7 @@ export function billFactsFromActions(
     const text = action.text?.trim() ?? "";
     const outcome = text.match(OUTCOME_RE);
     if (outcome) {
-      const passed = /^passed/i.test(outcome[1]);
+      const passed = !/^failed/i.test(outcome[1]);
       votes.push(voteFrom(outcome[2] === "House" ? "House" : "Senate", passed, outcome[3], action));
       continue;
     }
