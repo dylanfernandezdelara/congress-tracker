@@ -1,27 +1,4 @@
 @layer components {
-  .home-feed-toolbar {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-16);
-    margin: 0 0 var(--space-16);
-    min-width: 0;
-  }
-
-  .home-feed-toolbar-primary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-16) var(--space-16);
-    min-width: 0;
-  }
-
-  @media (min-width: 640px) {
-    .home-feed-toolbar-primary {
-      flex-wrap: nowrap;
-    }
-  }
-
   .feed-search {
     display: flex;
     align-items: center;
@@ -89,11 +66,6 @@
     outline: 2px solid hsl(var(--twc-foreground));
     outline-offset: 2px;
   }
-
-
-
-
-
 
   .home-linked-bill {
     margin-bottom: 1rem;

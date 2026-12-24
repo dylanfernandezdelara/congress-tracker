@@ -8,11 +8,14 @@ import { buildBillJourney } from '../utils/billJourney'
 import { getBillLifecycleStages } from '../utils/billLifecycleStages'
 import { isProceduralFeedItem } from '../utils/feedRowLabels'
 import { primarySponsorDisplay } from '../utils/sponsorLabels'
+import { togglePerson, toggleTopic, useFollows } from '../hooks/useFollows'
+import { canOpenMemberProfile } from '../utils/memberProfileOpen'
 import { useRollDefectors } from '../hooks/useRollDefectors'
 import { BillPipeline } from './BillPipeline'
 import { BillSummary } from './BillSummary'
 import { BillTextChangesSection } from './BillTextChangesSection'
 import { ShareIcon } from './ShareIcon'
+import { FollowButton } from './FollowButton'
 import { FeedRowExecutiveQuote } from './FeedRowExecutiveQuote'
 import { MemberProfileTrigger } from './MemberProfileTrigger'
 import { PassageVoteDetails } from './PassageVoteDetails'
@@ -52,6 +55,33 @@ function SponsorLine({ sponsor }: { sponsor: FeedPrimarySponsor }) {
       {nameEl}
       {metaEl}
     </>
+  )
+}
+
+/** Follow the bill's sponsor or its topic. */
+function FollowBill({ item }: { item: FeedItem }) {
+  const follows = useFollows()
+  const { primary_sponsor: sponsor, policy_area: topic } = item
+  const name = primarySponsorDisplay(sponsor)?.name
+  const person =
+    sponsor && name && canOpenMemberProfile(sponsor.bioguide_id)
+      ? { id: sponsor.bioguide_id, name, party: sponsor.party ?? '', state: sponsor.state }
+      : null
+  if (!person && !topic) return null
+  return (
+    <div className="follow-options feed-row-follow">
+      {person ? (
+        <FollowButton
+          verbose
+          label={person.name}
+          following={follows.people.some(({ id }) => id === person.id)}
+          onToggle={() => togglePerson(person)}
+        />
+      ) : null}
+      {topic ? (
+        <FollowButton verbose label={topic} following={follows.topics.includes(topic)} onToggle={() => toggleTopic(topic)} />
+      ) : null}
+    </div>
   )
 }
 
@@ -134,6 +164,8 @@ export function FeedRowDetail({ item, shareUrl }: FeedRowDetailProps) {
           <ShareIcon />
         </button>
       </div>
+
+      <FollowBill item={item} />
 
       <BillSummary item={item} textUrl={`${sourceUrl}/text`} />
 

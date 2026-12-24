@@ -13,8 +13,10 @@ import { Badge } from '@/components/dfdl/badge'
 import { buttonVariants } from '@/components/dfdl/button'
 import { Separator } from '@/components/dfdl/separator'
 import { congressOrdinal, formatShortBillId, formatVoteDate } from '../utils/billLabels'
+import { togglePerson, useFollows } from '../hooks/useFollows'
 import { useMemberProfile } from '../hooks/useMemberProfile'
 import { AnimatedSheet } from './AnimatedSheet'
+import { FollowButton } from './FollowButton'
 import { MemberAvatar } from './MemberAvatar'
 import { PartyBadge } from './PartyBadge'
 import { ProfileBillRow } from './ProfileBillRow'
@@ -191,6 +193,8 @@ export function MemberProfile({ open, seed, selectionKey, onClose }: MemberProfi
      or errors from a previously viewed member can never leak in. */
   const { profile, error, isPending } = useMemberProfile(bioguideId)
 
+  const follows = useFollows()
+
   if (!seed) return null
 
   const name = profile?.name ?? seed.name
@@ -222,6 +226,15 @@ export function MemberProfile({ open, seed, selectionKey, onClose }: MemberProfi
             {profile ? <Badge>{profile.chamber}</Badge> : null}
           </div>
         </div>
+      </div>
+
+      <div className="follow-options">
+        <FollowButton
+          verbose
+          label={name}
+          following={follows.people.some((person) => person.id === seed.bioguide_id)}
+          onToggle={() => togglePerson({ id: seed.bioguide_id, name, party, state: profile?.state ?? seed.state })}
+        />
       </div>
 
       <Separator />

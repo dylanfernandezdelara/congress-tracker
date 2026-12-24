@@ -6,11 +6,12 @@
 
   .sheet-footer {
     position: sticky;
-    bottom: 0;
+    /* Covers the panel's own bottom padding, so scrolled content does not show under the button. */
+    bottom: calc(-1 * var(--spacing-major));
     display: flex;
     justify-content: stretch;
-    margin-top: auto;
-    padding-top: 0.35rem;
+    margin: auto 0 calc(-1 * var(--spacing-major));
+    padding: 0.35rem 0 var(--spacing-major);
     background: linear-gradient(
       to bottom,
       hsl(var(--twc-card) / 0),

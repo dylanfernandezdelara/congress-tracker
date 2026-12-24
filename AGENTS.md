@@ -302,6 +302,7 @@ way they would, so summaries lead with concrete effects on people and stay stric
 - `wrangler.toml` (repo root) — mirrors `workers/senate_data_worker/wrangler.toml` for Cloudflare Workers Builds
 - `web/src/components/FeedRow.tsx` — collapsed feed row UI
 - `web/src/components/BillSummary.tsx` — the only file that knows the summary format: reads the digest fields, and draws the headline, the short lead and the full summary for feed rows and search results
+- `web/src/hooks/useFollows.ts` — people (primary sponsor, by bioguide id) and topics (policy areas) a reader follows, in localStorage `follows`. Matched in the browser and never sent to the server: the Following feed loads the whole feed (at most 50 bills) and filters it. `FeedScope.tsx` is the All | Following switch, `FollowPicker.tsx` the sheet
 - `web/src/components/FeedRowDetail.tsx` — expanded feed row detail panel. The Share icon calls `shareBill` (`utils/billDeepLink.ts`): system share sheet with `{ title, url }`, else copy the link + `Link copied` toast (`lib/toast.ts`). Old `&quote=` links are stripped on arrival (`useFeedPagination`)
 - `workers/senate_data_worker/src/http/og-card-model.ts`, `og-card-html.ts`, `og-image.ts`, `bill-og.ts` — the dynamic share card and `/?bill=` OG rewrite; `shared/og-card.ts` is the card model
 - `web/src/utils/feedRowLabels.ts` — topic, event line, procedural detection, teaser helpers

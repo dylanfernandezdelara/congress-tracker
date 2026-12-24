@@ -1,5 +1,4 @@
 import type { IngestMonitorPayload } from '@congress-tracker/shared/ingest-api-types'
-import { applyAdvancedFeedParams, type AdvancedFeedFilters } from '../utils/feedAdvancedFilters'
 import { fetchJson } from './fetchJson'
 import type {
   BillResponse,
@@ -46,27 +45,8 @@ export async function fetchIngestMonitor(): Promise<IngestMonitorResponse> {
   return fetchJson<IngestMonitorResponse>('/debug/ingest.json')
 }
 
-export async function fetchFeed(options: {
-  limit: number
-  offset: number
-  chamber?: 'House' | 'Senate'
-} & Partial<AdvancedFeedFilters>): Promise<FeedPageResponse> {
-  const params = new URLSearchParams({
-    limit: String(options.limit),
-    offset: String(options.offset),
-  })
-  if (options.chamber) {
-    params.set('chamber', options.chamber)
-  }
-  applyAdvancedFeedParams(params, {
-    state: options.state ?? null,
-    sponsorChamber: options.sponsorChamber ?? null,
-    sponsor: options.sponsor ?? null,
-    sponsorQ: options.sponsorQ ?? '',
-    party: options.party ?? null,
-    policy: options.policy ?? null,
-  })
-  return fetchJson<FeedPageResponse>(`/feed/latest.json?${params}`)
+export async function fetchFeed(options: { limit: number; offset: number }): Promise<FeedPageResponse> {
+  return fetchJson<FeedPageResponse>(`/feed/latest.json?limit=${options.limit}&offset=${options.offset}`)
 }
 
 /** One bill by its link id (`119-hr-1`), whether or not it is in the feed. */

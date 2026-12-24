@@ -1,0 +1,100 @@
+@layer components {
+  .feed-scope {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-16);
+    margin: 0 0 var(--space-16);
+  }
+
+  /* 44px targets: these two rows are the main controls of the feed. */
+  .feed-scope [data-slot='segmented-control'],
+  .feed-scope-choose {
+    min-height: 44px;
+  }
+
+  .feed-scope-choose,
+  .follow-link {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    font-size: var(--type-body-size);
+    color: hsl(var(--twc-secondary));
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--twc-link-decoration));
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .follow-link {
+    min-height: 44px;
+  }
+
+  .feed-scope-choose:hover,
+  .follow-link:hover {
+    color: hsl(var(--twc-foreground));
+  }
+
+  .follow-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .home-feed-empty .follow-options {
+    column-gap: var(--space-16);
+  }
+
+  .feed-row-follow {
+    margin-top: var(--space-8);
+  }
+
+  .follow-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid hsl(var(--twc-border));
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    font-size: var(--type-body-size);
+    line-height: 1.25;
+    color: hsl(var(--twc-secondary));
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .follow-button:hover {
+    border-color: hsl(var(--twc-border-hover));
+    color: hsl(var(--twc-foreground));
+  }
+
+  .follow-button[aria-pressed='true'] {
+    border-color: hsl(var(--twc-foreground));
+    font-weight: 500;
+    color: hsl(var(--twc-foreground));
+  }
+
+  .follow-button:focus-visible,
+  .feed-scope-choose:focus-visible,
+  .follow-link:focus-visible {
+    outline: 2px solid hsl(var(--twc-foreground));
+    outline-offset: 2px;
+  }
+
+  .sheet-title {
+    margin: 0;
+    font-size: var(--type-heading-size);
+    font-weight: 650;
+    letter-spacing: -0.3px;
+    color: hsl(var(--twc-foreground));
+  }
+}
