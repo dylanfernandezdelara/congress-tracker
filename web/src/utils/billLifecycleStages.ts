@@ -1,7 +1,7 @@
 import { voteIndicatesFailure } from '@congress-tracker/shared/feed-content'
 import type { BillLawKind, BillLifecycle } from '@congress-tracker/shared/lifecycle-api-types'
 
-import type { FeedItem, FeedPassageVote } from '../api/types'
+import type { FeedItem, FeedPassageVote, FeedUntalliedPassage } from '../api/types'
 import { assertNever } from './assertNever'
 import { TERMINAL_STATUS_PRESENTATION } from './terminalStatusPresentation'
 
@@ -108,13 +108,13 @@ export function deriveTerminalStatus(lifecycle: BillLifecycle | null | undefined
   return assertNever(derived)
 }
 
-function latestVoteDate(votes: FeedPassageVote[]): string | null {
+function latestVoteDate(votes: Array<{ date: string }>): string | null {
   if (votes.length === 0) return null
   return votes.reduce((latest, vote) => (vote.date > latest ? vote.date : latest), votes[0]!.date)
 }
 
 function chamberPassage(
-  votes: FeedPassageVote[],
+  votes: Array<FeedPassageVote | FeedUntalliedPassage>,
   chamber: 'House' | 'Senate',
 ): { date: string | null; state: BillLifecycleStageState } {
   const chamberVotes = votes.filter((vote) => vote.chamber === chamber)
@@ -272,8 +272,9 @@ function senateChamberFirst(
 export function getBillLifecycleStages(item: FeedItem): BillLifecycleStagesResult {
   const lifecycle = item.lifecycle
   const terminalStatus = deriveTerminalStatus(lifecycle)
-  let house = chamberPassage(item.passage_votes, 'House')
-  let senate = chamberPassage(item.passage_votes, 'Senate')
+  const passages = [...item.passage_votes, ...(item.untallied_passages ?? [])]
+  let house = chamberPassage(passages, 'House')
+  let senate = chamberPassage(passages, 'Senate')
 
   // A bill presented to the President has necessarily passed both chambers;
   // a chamber vote may simply predate the ingest lookback window (including a

@@ -14,6 +14,8 @@ function SearchParamsProbe() {
 }
 
 export type HomeApiMocks = {
+  /** Absent in suites that never open a `?bill=` link outside the feed. */
+  fetchBill?: Mock
   fetchFeed: Mock
   fetchRecentLaws: Mock
   fetchRecentConfirmations: Mock

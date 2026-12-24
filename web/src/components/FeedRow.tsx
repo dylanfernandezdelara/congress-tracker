@@ -3,7 +3,7 @@ import { memo, useId } from 'react'
 import type { FeedItem } from '../api/types'
 import { CURRENT_PRESIDENT } from '../constants/president'
 import { feedRowKey } from '../utils/billDeepLink'
-import { formatVoteDate } from '../utils/billLabels'
+import { formatBillDate } from '../utils/billLabels'
 import {
   getCollapsedSummaryLead,
   getFeedRowDisplayDate,
@@ -62,7 +62,7 @@ export const FeedRow = memo(function FeedRow({
         >
           <FeedRowDate
             dateTime={displayDate.iso}
-            primary={formatVoteDate(displayDate.iso)}
+            primary={formatBillDate(displayDate.iso)}
             secondary={
               displayDate.kind === 'signal'
                 ? `${PRESIDENT_LAST_NAME} post`

@@ -315,25 +315,6 @@ export async function getVoteRollMeta(
     .first<VoteRollMeta>();
 }
 
-export async function getPassageVotesForBill(
-  db: D1Database,
-  congress: number,
-  billType: string,
-  billNumber: number
-): Promise<VoteRow[]> {
-  await ensureSchema(db);
-  const { results } = await db
-    .prepare(
-      `SELECT chamber, congress, session, roll_number, question, result, yeas, nays, vote_date
-       FROM votes
-       WHERE bill_congress = ? AND UPPER(bill_type) = ? AND bill_number = ? AND is_passage = 1
-       ORDER BY vote_date DESC`
-    )
-    .bind(congress, normalizeBillType(billType), billNumber)
-    .all<VoteRow>();
-  return (results ?? []).map(mapVoteRow);
-}
-
 export type BillLookupKey = {
   congress: number;
   billType: string;

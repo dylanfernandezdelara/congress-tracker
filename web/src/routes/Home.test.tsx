@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError } from '../api/fetchJson'
 import { clearMemberProfileCache } from '../api/memberProfileCache'
 import { AppLayout } from '../layouts/AppLayout'
 import Home from './Home'
@@ -18,6 +19,7 @@ import { chamberFloorDetail } from '../utils/feedQuiet'
 import { floorChipLabel } from '../utils/floorStatusCopy'
 
 const homeApi = vi.hoisted(() => ({
+  fetchBill: vi.fn(),
   fetchFeed: vi.fn(),
   fetchRecentLaws: vi.fn(),
   fetchRecentConfirmations: vi.fn(),
@@ -32,6 +34,7 @@ const homeApi = vi.hoisted(() => ({
 }))
 
 const {
+  fetchBill,
   fetchFeed,
   fetchRecentLaws,
   fetchRecentConfirmations,
@@ -603,17 +606,8 @@ describe('Home', () => {
     })
   })
 
-  it('expands and scrolls to a deep-linked bill, loading further pages if needed', async () => {
-    const first = makeFeedItem({
-      bill: { congress: 119, type: 'S', number: 2, title: 'First' },
-      digest: {
-        headline: 'First page bill',
-        what_it_does: 'First',
-        key_points: ['One'],
-        terms_explained: [],
-      },
-    })
-    const second = makeFeedItem({
+  it('opens a linked bill that is not in the first page, above the feed, without paging through it', async () => {
+    const target = makeFeedItem({
       bill: { congress: 119, type: 'HR', number: 1, title: 'Target' },
       digest: {
         headline: 'Deep linked bill',
@@ -622,24 +616,43 @@ describe('Home', () => {
         terms_explained: [],
       },
     })
-
     fetchFeed
-      .mockResolvedValueOnce(pageResponse([first], { total: 2, has_more: true, offset: 0 }))
-      .mockResolvedValueOnce(pageResponse([second], { total: 2, has_more: false, offset: 1 }))
-
+      .mockResolvedValueOnce(pageResponse([makeFeedItem()], { total: 2, has_more: true, offset: 0 }))
+      .mockResolvedValueOnce(pageResponse([target], { total: 2, has_more: false, offset: 1 }))
+    fetchBill.mockResolvedValue({ item: target, status_checked: true })
     const scrollIntoView = vi.fn()
     HTMLElement.prototype.scrollIntoView = scrollIntoView
 
-    renderHome('/?bill=119-hr-1')
+    renderHome('/?bill=119-HR-1')
 
     const toggle = await screen.findByRole('button', { name: /Deep linked bill/i })
-    await waitFor(() => {
-      expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('list', { name: 'Linked bill' })).getByRole('button', { name: /Deep linked bill/i })).toBe(toggle)
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled())
+    expect(fetchBill).toHaveBeenCalledExactlyOnceWith('119-hr-1')
+    expect(fetchFeed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/^Loading H\.R\. 1/)).not.toBeInTheDocument()
+
+    // The page that also has it does not list it twice.
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    await waitFor(() => expect(fetchFeed).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument())
+    expect(screen.getAllByRole('button', { name: /Deep linked bill/i })).toHaveLength(1)
+  })
+
+  it('opens a linked bill when the feed is empty, as it is between Congresses', async () => {
+    fetchFeed.mockResolvedValue(pageResponse([], { total: 0 }))
+    fetchBill.mockResolvedValue({
+      item: makeFeedItem({
+        bill: { congress: 119, type: 'HR', number: 3000, title: 'Caring for Seniors Act' },
+        digest: null,
+        raw_summary_text: null,
+      }),
+      status_checked: true,
     })
-    await waitFor(() => {
-      expect(scrollIntoView).toHaveBeenCalled()
-    })
-    expect(fetchFeed).toHaveBeenCalledTimes(2)
+    renderHome('/?bill=119-hr-3000')
+    expect(await screen.findByRole('button', { name: /Caring for Seniors Act/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('We haven’t written a plain-English summary of this bill yet.')).toBeInTheDocument()
   })
 
   it('replaces a filtered page before expanding a bill that drops filters', async () => {
@@ -776,17 +789,38 @@ describe('Home', () => {
     })
   })
 
-  it('shows a dismissible notice when a deep-linked bill is missing', async () => {
-    fetchFeed.mockResolvedValue(pageResponse([makeFeedItem()], { total: 1, has_more: false }))
-    renderHome('/?bill=119-hr-999')
+  it('says so when Congress.gov has no such bill, and dismisses', async () => {
+    fetchBill.mockRejectedValue(new ApiError('missing', 404, 'Not Found'))
+    renderHome('/?bill=119-hr-99999')
 
-    expect(
-      await screen.findByText(/That bill has had no floor action/),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/Congress\.gov has no H\.R\. 99999 in the 119th Congress/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(
-      screen.queryByText(/That bill has had no floor action/),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText(/Congress\.gov has no/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('search-params').textContent).not.toContain('bill=')
+  })
+
+  it('explains a malformed link without asking the API', async () => {
+    renderHome('/?bill=junk')
+    expect(await screen.findByText(/doesn’t name a bill we can read/)).toBeInTheDocument()
+    expect(fetchBill).not.toHaveBeenCalled()
+  })
+
+  it('offers another try and Congress.gov when the linked bill could not be loaded', async () => {
+    fetchBill.mockRejectedValueOnce(new ApiError('busy', 503, 'Service Unavailable'))
+    renderHome('/?bill=119-hr-3000')
+    expect(await screen.findByText(/Couldn’t load H\.R\. 3000 right now/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Read it on congress\.gov/ })).toHaveAttribute(
+      'href',
+      'https://www.congress.gov/bill/119th-congress/house-bill/3000',
+    )
+
+    fetchBill.mockResolvedValueOnce({
+      item: makeFeedItem({ bill: { congress: 119, type: 'HR', number: 3000, title: 'Seniors' }, digest: null }),
+      status_checked: false,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('button', { name: /Seniors/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/Couldn’t check the latest status of H\.R\. 3000/)).toBeInTheDocument()
   })
 
   it('writes the expanded bill into the URL and removes it on collapse', async () => {
@@ -1055,6 +1089,7 @@ describe('Home', () => {
   })
 
   it('combines search with chamber and preserves bill deep links in the URL', async () => {
+    fetchBill.mockRejectedValue(new ApiError('missing', 404, 'Not Found'))
     fetchFeed.mockResolvedValue(pageResponse([], { total: 0, has_more: false }))
     renderHome('/?chamber=Senate&q=sample&bill=119-s-2')
 
@@ -1067,7 +1102,7 @@ describe('Home', () => {
       })
     })
     expect(
-      await screen.findByText(/That bill has had no floor action/),
+      await screen.findByText(/Congress\.gov has no S\. 2/),
     ).toBeInTheDocument()
 
     const params = screen.getByTestId('search-params').textContent ?? ''
@@ -1084,7 +1119,7 @@ describe('Home', () => {
     expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
   })
 
-  it('resolves a deep-linked bill hidden by the chamber filter via bill-id search', async () => {
+  it('resolves a deep-linked bill hidden by the chamber filter', async () => {
     const houseItem = makeFeedItem({
       bill: { congress: 119, type: 'HR', number: 1, title: 'House bill' },
       digest: {
@@ -1108,10 +1143,8 @@ describe('Home', () => {
       ],
     })
 
-    fetchFeed.mockImplementation(async (options: { chamber?: 'House' | 'Senate'; q?: string }) => {
-      if (options.q === 'H.R. 1') {
-        return pageResponse([houseItem], { total: 1 })
-      }
+    fetchBill.mockResolvedValue({ item: houseItem, status_checked: true })
+    fetchFeed.mockImplementation(async (options: { chamber?: 'House' | 'Senate' }) => {
       if (options.chamber === 'Senate') {
         return pageResponse([], { total: 0 })
       }
@@ -1127,13 +1160,6 @@ describe('Home', () => {
     await waitFor(() => {
       expect(toggle).toHaveAttribute('aria-expanded', 'true')
     })
-    expect(fetchFeed).toHaveBeenCalledWith({
-      limit: 50,
-      offset: 0,
-      q: 'H.R. 1',
-    })
-    expect(screen.queryByText(/That bill has had no floor action/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/No Senate passage votes/i)).not.toBeInTheDocument()
-    expect(screen.getByText(/1 bill/)).toBeInTheDocument()
+    expect(fetchBill).toHaveBeenCalledWith('119-hr-1')
   })
 })

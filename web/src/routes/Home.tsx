@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import { congressGovBillUrl, parseBillQueryParam } from '@congress-tracker/shared/bill-id'
+import {
+  congressGovBillUrl,
+  congressOrdinal,
+  formatShortBillId,
+  parseBillQueryParam,
+} from '@congress-tracker/shared/bill-id'
 import { VOTE_LOOKBACK_DAYS } from '@congress-tracker/shared/feed-constants'
 
 import { fetchRecentConfirmations, fetchRecentLaws } from '../api/client'
@@ -26,7 +31,7 @@ import { TightnessDefectorSheet } from '../components/TightnessDefectorSheet'
 import { TightnessStrip } from '../components/TightnessStrip'
 import { copyAlignGridParam } from '../hooks/useAlignGrid'
 import { useAsyncData } from '../hooks/useAsyncData'
-import { useFeedPagination } from '../hooks/useFeedPagination'
+import { useFeedPagination, type LinkedBillNotice } from '../hooks/useFeedPagination'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 import { useMemberProfile } from '../hooks/useMemberProfile'
 import { useStatsData } from '../hooks/useStatsData'
@@ -71,6 +76,24 @@ function emptyFeedCopy(
   return `No ${chamberScope}passage votes in the last ${VOTE_LOOKBACK_DAYS} days.`
 }
 
+function linkedBillNoticeCopy(notice: LinkedBillNotice, bill: ReturnType<typeof parseBillQueryParam>): string {
+  const name = bill ? formatShortBillId(bill.type, bill.number) : 'that bill'
+  switch (notice) {
+    case 'loading':
+      return `Loading ${name}…`
+    case 'malformed':
+      return 'This link doesn’t name a bill we can read. Bill links look like ?bill=119-hr-1.'
+    case 'not_found':
+      return bill
+        ? `Congress.gov has no ${name} in the ${congressOrdinal(bill.congress)} Congress.`
+        : 'Congress.gov has no such bill.'
+    case 'unavailable':
+      return `Couldn’t load ${name} right now.`
+    case 'unchecked':
+      return `Couldn’t check the latest status of ${name}, so its votes and status may be out of date.`
+  }
+}
+
 export default function Home() {
   const isDesktop = useMediaQuery(DESKTOP_RAIL_QUERY)
   const {
@@ -86,7 +109,8 @@ export default function Home() {
     isLoadingMore,
     expandedRowKey,
     feedSettled,
-    billMissingNotice,
+    linkedBillNotice,
+    linkedItem,
     lastFeedModeRef,
     reloadFeed,
     loadMore,
@@ -97,7 +121,8 @@ export default function Home() {
     submitSearch,
     clearSearch,
     toggleRow,
-    dismissBillMissingNotice,
+    dismissLinkedBillNotice,
+    retryLinkedBill,
   } = useFeedPagination()
   const { profile: sponsorProfile } = useMemberProfile(advancedFilters.sponsor)
   const sponsorName = sponsorProfile?.name ?? null
@@ -244,10 +269,11 @@ export default function Home() {
     through: searchQuery || advancedCount > 0 ? 'page' : 'session',
   })
 
-  const missingBill = billMissingNotice ? parseBillQueryParam(searchParams.get('bill')) : null
-  const missingBillUrl = missingBill
-    ? congressGovBillUrl(missingBill.congress, missingBill.type, missingBill.number)
-    : null
+  const linkedBill = parseBillQueryParam(searchParams.get('bill'))
+  const linkedBillUrl =
+    linkedBill && (linkedBillNotice === 'unavailable' || linkedBillNotice === 'unchecked')
+      ? congressGovBillUrl(linkedBill.congress, linkedBill.type, linkedBill.number)
+      : null
 
   // Decided vs proposed: votes, laws and other floor action lead; bills that were only
   // introduced (most with no summary yet) fold into one group so they don't bury them.
@@ -317,27 +343,36 @@ export default function Home() {
           />
         </div>
 
-        {billMissingNotice ? (
+        {linkedBillNotice ? (
           <div className="home-feed-notice" role="status">
             <p className="home-feed-notice-text">
-              That bill has had no floor action in the last {VOTE_LOOKBACK_DAYS} days, so it isn&rsquo;t listed here.
-              {missingBillUrl ? (
+              {linkedBillNoticeCopy(linkedBillNotice, linkedBill)}
+              {linkedBillUrl ? (
                 <>
                   {' '}
-                  <a href={missingBillUrl} target="_blank" rel="noopener noreferrer" className="congress-link">
+                  <a href={linkedBillUrl} target="_blank" rel="noopener noreferrer" className="congress-link">
                     Read it on congress.gov ↗
                   </a>
                 </>
               ) : null}
             </p>
-            <button
-              type="button"
-              className="home-feed-notice-dismiss"
-              onClick={dismissBillMissingNotice}
-            >
-              Dismiss
-            </button>
+            {linkedBillNotice === 'loading' ? null : (
+              <button
+                type="button"
+                className="home-feed-notice-dismiss"
+                onClick={linkedBillNotice === 'unavailable' ? retryLinkedBill : dismissLinkedBillNotice}
+              >
+                {linkedBillNotice === 'unavailable' ? 'Try again' : 'Dismiss'}
+              </button>
+            )}
           </div>
+        ) : null}
+
+        {/* A shared link opens its bill even when the feed no longer lists it. */}
+        {linkedItem ? (
+          <ul className="feed-list home-linked-bill" aria-label="Linked bill">
+            {renderRows([linkedItem])}
+          </ul>
         ) : null}
 
         {showSkeleton ? <FeedSkeleton /> : null}

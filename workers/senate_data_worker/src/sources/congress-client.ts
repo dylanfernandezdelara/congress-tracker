@@ -242,6 +242,16 @@ export interface BillCommitteesSource {
   rateLimitRemaining: number | null;
 }
 
+export async function fetchBillCommittees(
+  env: Env,
+  bill: BillRef
+): Promise<{ committees: CongressBillCommittee[]; rateLimitRemaining: number | null }> {
+  const { data, rateLimitRemaining } = await fetchJsonWithMeta<{ committees?: CongressBillCommittee[] }>(
+    `${billApiBase(bill)}/committees?format=json&limit=50&api_key=${env.CONGRESS_API_KEY}`
+  );
+  return { committees: data.committees ?? [], rateLimitRemaining };
+}
+
 function asFeedChamber(raw: string | undefined): FeedChamber | null {
   if (!raw) return null;
   const t = raw.trim().toLowerCase();

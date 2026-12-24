@@ -88,7 +88,7 @@ describe('FeedSummarySections', () => {
   it('renders pending copy when no summary sources exist', () => {
     render(<FeedSummarySections content={content({ pending: true })} />)
 
-    expect(screen.getByText('Plain-English summary coming soon.')).toBeInTheDocument()
+    expect(screen.getByText('We haven’t written a plain-English summary of this bill yet.')).toBeInTheDocument()
   })
 
   it('renders what it does and key points with CRS in a disclosure', () => {

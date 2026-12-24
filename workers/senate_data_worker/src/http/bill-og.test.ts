@@ -10,12 +10,16 @@ import {
   BILL_OG_CACHE_CONTROL,
   escapeHtmlAttr,
   isBillOgDocumentRequest,
-  ogFieldsFromDigest,
+  ogFieldsFromItem,
   PRODUCTION_ORIGIN,
   rewriteShareMeta,
   tryRewriteBillOg,
 } from "./bill-og";
-import type { DigestRow } from "../d1/digests";
+import type { FeedItem } from "../../../../shared/feed-api-types";
+import type { BillLookup } from "../storage/bill";
+
+const lookupBill = vi.hoisted(() => vi.fn<() => Promise<BillLookup>>());
+vi.mock("../storage/bill", () => ({ lookupBill }));
 
 const SITE_HTML = readFileSync(
   path.resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../web/index.html"),
@@ -30,34 +34,35 @@ function metaContent(html: string, kind: "property" | "name", key: string): stri
   return match?.[1] ?? null;
 }
 
-function digestRow(overrides: Partial<DigestRow> = {}): DigestRow {
+function feedItem(overrides: Partial<FeedItem> = {}): FeedItem {
   return {
-    congress: 119,
-    bill_type: "HR",
-    number: 4795,
-    title: "A title-only intro",
+    bill: { congress: 119, type: "HR", number: 4795, title: "A title-only intro" },
     policy_area: null,
-    raw_summary_text: null,
-    digest_json: JSON.stringify({
+    digest: {
       headline: "House passes a permitting package",
       what_it_does: "Speeds energy permits and production.",
       key_points: ["One"],
       terms_explained: [],
-    }),
+    },
+    raw_summary_text: null,
+    passage_votes: [],
+    latest_passage_date: null,
+    latest_activity_date: "",
+    lifecycle: null,
     ...overrides,
   };
 }
 
-function digestDb(row: DigestRow | null): D1Database {
+function found(item = feedItem(), status_checked = true): BillLookup {
+  return { status: "found", item, status_checked };
+}
+
+function shellAssets() {
   return {
-    exec: vi.fn(async () => {}),
-    prepare: vi.fn(() => ({
-      bind: vi.fn().mockReturnThis(),
-      first: vi.fn(async () => row),
-      all: vi.fn(async () => ({ results: [] })),
-      run: vi.fn(async () => ({ success: true, meta: { duration: 0, changes: 0 } })),
-    })),
-  } as unknown as D1Database;
+    fetch: vi.fn(
+      async () => new Response(SITE_HTML, { headers: { "content-type": "text/html; charset=utf-8" } })
+    ),
+  };
 }
 
 describe("bill OG rewrite", () => {
@@ -133,26 +138,20 @@ describe("bill OG rewrite", () => {
     ).toThrow(/missed tags/);
   });
 
-  it("builds OG fields from digest or title-only fallbacks", () => {
-    expect(ogFieldsFromDigest(digestRow(), { congress: 119, type: "HR", number: 4795 })).toEqual({
+  it("builds OG fields from the summary, or from the title alone", () => {
+    expect(ogFieldsFromItem(feedItem())).toEqual({
       title: "House passes a permitting package",
       description: "Speeds energy permits and production.",
       url: `${PRODUCTION_ORIGIN}/?bill=119-hr-4795`,
     });
-    expect(
-      ogFieldsFromDigest(digestRow({ digest_json: null }), {
-        congress: 119,
-        type: "HR",
-        number: 4795,
-      })
-    ).toMatchObject({
+    expect(ogFieldsFromItem(feedItem({ digest: null }))).toMatchObject({
       title: "A title-only intro",
       description: "A title-only intro",
     });
-    expect(ogFieldsFromDigest(null, { congress: 119, type: "HR", number: 1 })).toBeNull();
   });
 
-  it("rewrites the SPA shell when a digest exists", async () => {
+  it("rewrites the SPA shell when the bill is found", async () => {
+    lookupBill.mockResolvedValue(found());
     const ASSETS = {
       fetch: vi.fn(async () => new Response(SITE_HTML, {
         headers: {
@@ -161,10 +160,7 @@ describe("bill OG rewrite", () => {
         },
       })),
     };
-    const env = createMockEnv({
-      ASSETS,
-      DB: digestDb(digestRow()),
-    });
+    const env = createMockEnv({ ASSETS });
     const response = await tryRewriteBillOg(
       new Request("https://worker.example.com/?bill=119-hr-4795", {
         headers: { Accept: "text/html" },
@@ -188,27 +184,23 @@ describe("bill OG rewrite", () => {
     expect(ASSETS.fetch).toHaveBeenCalledOnce();
   });
 
-  it("falls back to the static shell when the digest is missing", async () => {
-    const shell = new Response(SITE_HTML, {
-      headers: { "content-type": "text/html; charset=utf-8" },
-    });
-    const ASSETS = { fetch: vi.fn(async () => shell) };
-    const env = createMockEnv({ ASSETS, DB: digestDb(null) });
+  it.each([
+    ["no such bill", async (): Promise<BillLookup> => ({ status: "not_found" })],
+    ["Congress.gov did not answer", async (): Promise<BillLookup> => ({ status: "unavailable" })],
+    ["the lookup failed", async () => { throw new Error("D1 down"); }],
+  ])("serves the static shell: %s", async (_name, lookup) => {
+    lookupBill.mockImplementation(lookup);
     const response = await tryRewriteBillOg(
-      new Request("https://worker.example.com/?bill=119-hr-9999", {
-        headers: { Accept: "text/html" },
-      }),
-      env as never
+      new Request("https://worker.example.com/?bill=119-hr-9999", { headers: { Accept: "text/html" } }),
+      createMockEnv({ ASSETS: shellAssets() }) as never
     );
-    expect(response).toBe(shell);
-    const html = await response!.text();
-    expect(html).toContain('property="og:title" content="Track Congress"');
+    expect(response!.status).toBe(200);
+    expect(await response!.text()).toContain('property="og:title" content="Track Congress"');
   });
 
-  it("points og:image at the dynamic card and keeps the static image when the model fails", async () => {
-    const shellFor = () =>
-      new Response(SITE_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
-    const env = createMockEnv({ ASSETS: { fetch: vi.fn(async () => shellFor()) }, DB: digestDb(digestRow()) });
+  it("points og:image at the dynamic card, but keeps the static image when the status could not be checked", async () => {
+    lookupBill.mockResolvedValue(found());
+    const env = createMockEnv({ ASSETS: shellAssets() });
     const response = await tryRewriteBillOg(
       new Request("https://preview-congress-tracker-api.acct.workers.dev/?bill=119-hr-4795", {
         headers: { Accept: "text/html" },
@@ -223,46 +215,23 @@ describe("bill OG rewrite", () => {
     expect(metaContent(html, "name", "twitter:image")).toBe(image);
     expect(metaContent(html, "property", "og:image:alt")).toContain("House passes a permitting package");
 
-    const failingDb = {
-      exec: vi.fn(async () => {}),
-      prepare: vi.fn((sql: string) => ({
-        bind: vi.fn().mockReturnThis(),
-        first: vi.fn(async () => (sql.includes("FROM bill_digests") ? digestRow() : null)),
-        all: vi.fn(async () => {
-          throw new Error("votes unavailable");
-        }),
-        run: vi.fn(async () => ({ success: true, meta: { duration: 0, changes: 0 } })),
-      })),
-    } as unknown as D1Database;
-    const fallback = await tryRewriteBillOg(
+    lookupBill.mockResolvedValue(found(feedItem(), false));
+    const unchecked = await tryRewriteBillOg(
       new Request("https://trackcongress.org/?bill=119-hr-4795", { headers: { Accept: "text/html" } }),
-      createMockEnv({ ASSETS: { fetch: vi.fn(async () => shellFor()) }, DB: failingDb }) as never
+      env as never
     );
-    const fallbackHtml = await fallback!.text();
-    expect(metaContent(fallbackHtml, "property", "og:title")).toBe("House passes a permitting package");
-    expect(metaContent(fallbackHtml, "property", "og:image")).toBe("https://trackcongress.org/og-image.png");
+    const uncheckedHtml = await unchecked!.text();
+    expect(metaContent(uncheckedHtml, "property", "og:title")).toBe("House passes a permitting package");
+    expect(metaContent(uncheckedHtml, "property", "og:image")).toBe("https://trackcongress.org/og-image.png");
   });
 
   it("gives an old quote link the bill's own card and canonical URL", async () => {
-    const db = {
-      exec: vi.fn(async () => {}),
-      prepare: vi.fn((sql: string) => ({
-        bind: vi.fn().mockReturnThis(),
-        first: vi.fn(async () => (sql.includes("FROM bill_digests") ? digestRow() : null)),
-        all: vi.fn(async () => ({ results: [] })),
-        run: vi.fn(async () => ({ success: true, meta: { duration: 0, changes: 0 } })),
-      })),
-    } as unknown as D1Database;
-    const ASSETS = {
-      fetch: vi.fn(
-        async () => new Response(SITE_HTML, { headers: { "content-type": "text/html; charset=utf-8" } })
-      ),
-    };
+    lookupBill.mockResolvedValue(found());
     const response = await tryRewriteBillOg(
       new Request("https://trackcongress.org/?bill=119-hr-4795&quote=abcdefabcdefabcd", {
         headers: { Accept: "text/html" },
       }),
-      createMockEnv({ ASSETS, DB: db }) as never
+      createMockEnv({ ASSETS: shellAssets() }) as never
     );
     const html = await response!.text();
     expect(metaContent(html, "property", "og:description")).toBe("Speeds energy permits and production.");
@@ -271,7 +240,6 @@ describe("bill OG rewrite", () => {
       /^https:\/\/trackcongress\.org\/og\/bill\/119-hr-4795\.png\?v=[0-9a-f]{8}$/
     );
     expect(html).not.toContain("quote=");
-    expect(db.prepare).not.toHaveBeenCalledWith(expect.stringContaining("bill_quotes"));
   });
 
   it("does not intercept non-document or non-bill requests", async () => {

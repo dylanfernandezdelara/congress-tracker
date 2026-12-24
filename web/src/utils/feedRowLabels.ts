@@ -1,4 +1,5 @@
 import type { FeedItem, FeedPassageVote } from '../api/types'
+import { decidingUntalliedPassage, untalliedMethod } from '@congress-tracker/shared/untallied-passage'
 import { originChamberFromBillType } from '@congress-tracker/shared/bill-id'
 import type { BillDigestContent, BillDigestInsideRow } from '@congress-tracker/shared/digest-api-types'
 import {
@@ -22,7 +23,7 @@ import {
 } from './billLifecycleStages'
 import { TERMINAL_STATUS_PRESENTATION } from './terminalStatusPresentation'
 
-export const FEED_SUMMARY_PENDING = 'Plain-English summary coming soon.'
+export const FEED_SUMMARY_PENDING = 'We haven’t written a plain-English summary of this bill yet.'
 
 /** Canonical bill summary for collapsed teasers and expanded detail. */
 export interface FeedSummaryContent {
@@ -201,6 +202,7 @@ export function getFeedRowDisplayDate(
   const signal = item.executive_signals?.[0]
   const signalDate = signal?.posted_at.slice(0, 10)
   const vote = getPrimaryPassageVote(item)
+  const untallied = decidingUntalliedPassage(item)
   const introducedDate = item.lifecycle?.introduced_date?.slice(0, 10) ?? null
   // Chronology uses activity (votes + executive + intro). Fall back for older
   // payloads that only sent latest_passage_date; never read null passage as a date.
@@ -218,6 +220,10 @@ export function getFeedRowDisplayDate(
 
   if (vote && activityDate === vote.date) {
     return { iso: vote.date, kind: 'vote' }
+  }
+
+  if (untallied && activityDate === untallied.date) {
+    return { iso: untallied.date, kind: 'vote' }
   }
 
   if (introducedDate && activityDate === introducedDate) {
@@ -385,6 +391,24 @@ export function getFeedRowView(item: FeedItem): FeedRowView {
   const billId = formatShortBillId(item.bill.type, item.bill.number)
   const terminalStatus = deriveTerminalStatus(item.lifecycle)
   const processChip = processChipLabel(item)
+
+  const untallied = decidingUntalliedPassage(item)
+  if (untallied && (!terminalStatus || terminalStatus === 'pending_signature')) {
+    const passed = untallied.result === 'Passed'
+    const method = untalliedMethod(untallied)
+    return withPresentation(
+      {
+        kind: passed ? 'passed' : 'failed',
+        outcomeLabel: untallied.result,
+        chamber: untallied.chamber,
+        margin: method,
+        billId,
+        presidentDeskChip: passed && terminalStatus === 'pending_signature' ? presidentDeskChipLabel(item) : null,
+        processChip: null,
+      },
+      `${untallied.result} ${passed ? 'the' : 'in the'} ${untallied.chamber}${method ? ` ${method}` : ''}`,
+    )
+  }
 
   if (!vote) {
     if (terminalStatus && terminalStatus !== 'pending_signature') {

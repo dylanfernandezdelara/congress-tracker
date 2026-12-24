@@ -50,6 +50,17 @@ export interface FeedCompanionVote {
   date: string
 }
 
+/**
+ * A chamber passage (or defeat) with no yes/no count to show: a voice vote, unanimous consent, or a
+ * roll call Congress.gov reports without a readable tally. Only `/feed/bill.json` fills these in.
+ */
+export interface FeedUntalliedPassage {
+  chamber: FeedChamber
+  date: string
+  result: 'Passed' | 'Failed'
+  how: 'voice' | 'unanimous_consent' | 'other'
+}
+
 /** Primary sponsor when ingest/seed has written `bill_sponsors`. */
 export interface FeedPrimarySponsor {
   bioguide_id: string
@@ -66,6 +77,8 @@ export interface FeedItem {
   /** Present when a primary sponsor row exists for the bill. */
   primary_sponsor?: FeedPrimarySponsor | null
   passage_votes: FeedPassageVote[]
+  /** Passages without a count, newest first. Omitted when empty. */
+  untallied_passages?: FeedUntalliedPassage[]
   /** Non-passage rolls on the same bill, newest first. Omitted when empty. */
   companion_votes?: FeedCompanionVote[]
   /**
@@ -93,6 +106,17 @@ export interface FeedItem {
    * does not describe, so readers are told when `digest` is incomplete.
    */
   text_changes?: BillTextChanges
+}
+
+/** `GET /feed/bill.json?bill=119-hr-1`: one bill, whether or not it is in the feed. */
+export interface BillResponse {
+  /** `digest` is null when no plain-English summary has been written. */
+  item: FeedItem
+  /**
+   * False when Congress.gov could not be reached for a bill whose stored status is not current:
+   * its votes and status may be out of date or incomplete.
+   */
+  status_checked: boolean
 }
 
 export interface FeedPageResponse {

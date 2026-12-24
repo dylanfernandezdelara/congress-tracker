@@ -28,6 +28,16 @@ export function formatVoteDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+/** Older than this, "Apr 24" could be read as the wrong year. */
+const DATE_NEEDS_YEAR_DAYS = 330
+
+/** A date on a bill, which a link can open years later: `Dec 21`, or `Apr 24, 2025` once the day alone is ambiguous. */
+export function formatBillDate(iso: string, now = new Date()): string {
+  const days = calendarDaysSince(iso, now)
+  const day = formatVoteDate(iso)
+  return days !== null && days > DATE_NEEDS_YEAR_DAYS ? `${day}, ${iso.slice(0, 4)}` : day
+}
+
 /** Whole calendar days from an ISO date (`YYYY-MM-DD`) to `now`. */
 export function calendarDaysSince(iso: string, now = new Date()): number | null {
   const day = iso.slice(0, 10)

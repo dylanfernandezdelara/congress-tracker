@@ -24,10 +24,16 @@ const VOICE_RE = /voice vote/i;
 
 export type BillStage = DigestBillInput["status"]["stage"];
 
+/** A chamber outcome, with its roll-call identity when Congress.gov links one. */
+export interface BillFactVote extends DigestVote {
+  chamber: "House" | "Senate";
+  roll: { session: number; roll_number: number } | null;
+}
+
 export interface BillFacts {
   status: DigestBillInput["status"];
   /** Chamber outcomes in date order, oldest first. */
-  votes: DigestVote[];
+  votes: BillFactVote[];
 }
 
 function dateOf(action: CongressAction): string | null {
@@ -41,9 +47,10 @@ function how(detail: string, action: CongressAction): DigestVote["how"] {
   return "other";
 }
 
-function voteFrom(chamber: "House" | "Senate", passed: boolean, detail: string, action: CongressAction): DigestVote {
+function voteFrom(chamber: "House" | "Senate", passed: boolean, detail: string, action: CongressAction): BillFactVote {
   const method = how(detail, action);
   const tally = method === "roll_call" ? detail.match(TALLY_RE) : null;
+  const recorded = action.recordedVotes?.find((v) => v.rollNumber && v.sessionNumber);
   return {
     chamber,
     vote_date: dateOf(action),
@@ -52,6 +59,7 @@ function voteFrom(chamber: "House" | "Senate", passed: boolean, detail: string, 
     yeas: tally ? Number(tally[1]) : null,
     nays: tally ? Number(tally[2]) : null,
     how: method,
+    roll: recorded ? { session: recorded.sessionNumber!, roll_number: recorded.rollNumber! } : null,
   };
 }
 
@@ -65,7 +73,7 @@ export function billFactsFromActions(
   laws?: CongressLaw[] | null
 ): BillFacts {
   const sorted = [...actions].sort((a, b) => (dateOf(a) ?? "").localeCompare(dateOf(b) ?? ""));
-  const votes: DigestVote[] = [];
+  const votes: BillFactVote[] = [];
   for (const action of sorted) {
     const text = action.text?.trim() ?? "";
     const outcome = text.match(OUTCOME_RE);

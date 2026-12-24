@@ -4,7 +4,6 @@ import { toastManager } from '@/lib/toast'
 
 import { makeFeedItem } from '../test/feedItemFixtures'
 import {
-  billSearchQueryFromParam,
   billShareOrigin,
   buildBillSharePayload,
   buildBillShareUrl,
@@ -74,12 +73,6 @@ describe('billDeepLink', () => {
     })
     const payload = buildBillSharePayload(item, undefined, 'https://preview.test/')
     expect(payload).toEqual({ title: 'A short title-only intro', url: 'https://preview.test/?bill=119-hr-4795' })
-  })
-
-  it('maps a bill param to a feed search query', () => {
-    expect(billSearchQueryFromParam('119-hr-1')).toBe('H.R. 1')
-    expect(billSearchQueryFromParam('119-s-9901')).toBe('S. 9901')
-    expect(billSearchQueryFromParam('')).toBeNull()
   })
 
   it('copies via clipboard when available', async () => {

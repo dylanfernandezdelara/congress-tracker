@@ -37,6 +37,19 @@ describe('VoteSplitBar', () => {
 })
 
 describe('PassageVoteDetails', () => {
+  it('lists a passage by unanimous consent instead of saying there was no vote', () => {
+    render(
+      <PassageVoteDetails
+        votes={[]}
+        defectorsByRoll={new Map()}
+        untalliedPassages={[{ chamber: 'Senate', date: '2026-10-01', result: 'Passed', how: 'unanimous_consent' }]}
+      />,
+    )
+    expect(screen.getByText('Passed by unanimous consent')).toBeInTheDocument()
+    expect(screen.getByText(/Members’ votes were not recorded/)).toBeInTheDocument()
+    expect(screen.queryByText('No floor vote yet.')).not.toBeInTheDocument()
+  })
+
   it('labels each chamber split bar from vote props', () => {
     render(
       <PassageVoteDetails

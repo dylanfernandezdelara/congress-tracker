@@ -44,6 +44,8 @@ import {
   parseFeedStateParam,
   parseSponsorBioguideParam,
 } from "../../../../shared/feed-filter-params";
+import { parseBillQueryParam } from "../../../../shared/bill-id";
+import type { BillResponse } from "../../../../shared/feed-api-types";
 import type {
   MembersSearchResponse,
   PolicyAreasResponse,
@@ -58,6 +60,7 @@ import { listPolicyAreas } from "../d1/policy-areas";
 import { tryRewriteBillOg } from "./bill-og";
 import { handleOgImageRoute, parseOgImagePath } from "./og-image";
 import { buildIngestMonitorPayload, isIngestMonitorHealthy } from "./ingest-health";
+import { lookupBill } from "../storage/bill";
 import { buildFeedPage } from "../storage/feed";
 import { buildExecutiveAlerts } from "../storage/executive";
 import { buildTightnessStats } from "../storage/tightness-stats";
@@ -96,6 +99,9 @@ import {
   isSenateVoteMenuXml,
   writeSenateVoteMenuCache,
 } from "../sources/senate-votes";
+
+/** How long a reader waits for Congress.gov on a bill the site does not keep current (usually about a second). */
+const BILL_LIVE_TIMEOUT_MS = 10_000;
 
 type JsonFn = (body: unknown, init?: ResponseInit) => Response;
 
@@ -576,6 +582,34 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
       return json({ error: "feed_error", message: "feed unavailable" }, { status: 500 });
     }
   },
+  // One bill by id, in the feed or not. Reads only: never writes D1, queues a summary, or calls a model.
+  "/feed/bill.json": async ({ env, url, json, ctx }) => {
+    const ref = parseBillQueryParam(url.searchParams.get("bill"));
+    if (!ref) {
+      return json(
+        { error: "bad_request", message: "bill must look like 119-hr-1" },
+        { status: 400 }
+      );
+    }
+    const noStore = { headers: { "Cache-Control": cacheNoStore } };
+    try {
+      const found = await lookupBill(env, ref, { origin: url.origin, liveTimeoutMs: BILL_LIVE_TIMEOUT_MS, ctx });
+      if (found.status === "not_found") {
+        return json({ error: "not_found", message: "Congress.gov has no such bill" }, { status: 404, ...noStore });
+      }
+      if (found.status === "unavailable") {
+        return json({ error: "bill_unavailable", message: "Congress.gov did not answer" }, { status: 503, ...noStore });
+      }
+      const body: BillResponse = { item: found.item, status_checked: found.status_checked };
+      return json(body, {
+        status: 200,
+        headers: { "Cache-Control": found.status_checked ? cacheLatest : cacheNoStore },
+      });
+    } catch (err: unknown) {
+      console.error("bill_route_error", err);
+      return json({ error: "bill_error", message: "bill unavailable" }, { status: 500, ...noStore });
+    }
+  },
   "/executive/alerts.json": async ({ env, json }) => {
     try {
       const alerts = await buildExecutiveAlerts(env);
@@ -850,7 +884,7 @@ export async function handlePublicFetch(
   }
 
   if (env.ASSETS && !isApiPath(pathname)) {
-    const rewritten = await tryRewriteBillOg(request, env);
+    const rewritten = await tryRewriteBillOg(request, env, ctx);
     if (rewritten) return rewritten;
     return env.ASSETS.fetch(request);
   }

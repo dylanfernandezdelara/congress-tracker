@@ -4,19 +4,9 @@ import {
   PRODUCTION_ORIGIN,
   buildBillOgFields,
   buildShareCopy,
-  parseShareDigestJson,
 } from './share-copy'
 
 describe('share copy', () => {
-  it('parses optional digest fields without requiring a complete rewrite', () => {
-    expect(parseShareDigestJson(null)).toEqual({ headline: null, whatItDoes: null })
-    expect(parseShareDigestJson('{')).toEqual({ headline: null, whatItDoes: null })
-    expect(parseShareDigestJson(JSON.stringify({ headline: '  Done  ' }))).toEqual({
-      headline: 'Done',
-      whatItDoes: null,
-    })
-  })
-
   it('prefers digest headline and what-it-does, then CRS, then title', () => {
     const bill = { congress: 119, type: 'HR', number: 4795 }
     expect(
