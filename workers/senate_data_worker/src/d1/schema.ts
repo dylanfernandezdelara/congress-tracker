@@ -280,7 +280,7 @@ export const SCHEMA_DDL = [
     ON process_refresh_queue (last_hydrated_at, queued_at)`,
   // Plain-language summary queue (digest/). A bill is queued when something it is summarized from may have
   // changed; the hourly sweep re-reads it, skips it if its fingerprint is unchanged, and otherwise writes a
-  // summary now (Sonnet rewrites) or adds it to a Luna batch. `updated_at` doubles as the last check time.
+  // summary now (bills that matter) or adds it to a batch. `updated_at` doubles as the last check time.
   `CREATE TABLE IF NOT EXISTS digest_jobs (
   congress INTEGER NOT NULL,
   bill_type TEXT NOT NULL,

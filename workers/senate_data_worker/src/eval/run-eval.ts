@@ -288,9 +288,9 @@ export async function runEvalTick(env: Env, now = Date.now()): Promise<EvalTickR
       await saveOutput(db, req.row.id, task, { state: "failed", model: task.model.id, error: `prepare: ${messageOf(err)}` });
       return true;
     }
-    // The cap assumes the full output allowance (estimateCost does so for "anthropic" models): reasoning models run
-    // well past the summary writer's 4k guess (Gemini 4 Hydrogen cost ~1.6x that estimate in round 8).
-    const estimate = round6(estimateCost({ ...task.model, provider: "anthropic" }, [messages], "direct"));
+    // The cap assumes the full output allowance: reasoning models run well past the
+    // summary writer's 4k guess (Gemini 4 Hydrogen cost ~1.6x that estimate in round 8).
+    const estimate = round6(estimateCost(task.model, [messages], "direct", task.model.maxTokens));
     // Reserve the estimate in one statement, so ticks running side by side never pass the cap together. spent_usd
     // holds settled charges plus the estimates of calls still out.
     const reserved = await db

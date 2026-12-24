@@ -4,10 +4,17 @@ import { congressNumber } from "../config";
 import { countCurrentSummaries, enqueueDigestJobs, selectBackfillSiteBills } from "../d1/digest-jobs";
 import { getPipelineState, setPipelineState } from "../d1/pipeline-state";
 import { dailyBudget } from "../digest/budget";
+import { digestModel } from "../digest/models";
 import { fetchUpdatedBillsPage } from "../sources/updated-bills";
 
-/** Measured in production (2026-09-27): a Luna batch cost $0.035 for 40 bills; Sonnet rewrites ran $0.011–0.015. */
-export const BACKFILL_COST_PER_BILL = { luna: 0.0009, sonnet: 0.014 };
+/** Tokens one summary uses, at a price per million: matches what a batch cost in production ($0.035 for 40 bills). */
+const costPerBill = (price: { input: number; output: number }) => (8_000 * price.input + 2_000 * price.output) / 1e6;
+
+/** What `rest` first summaries (batched when the model can be) and `matters` direct ones should cost. */
+function backfillCost(env: Env, rest: number, matters: number): number {
+  const model = digestModel(env);
+  return rest * costPerBill(model.batchPrice ?? model.price) + matters * costPerBill(model.price);
+}
 
 export const BACKFILL_CURSOR_KEY = "digest_backfill_cursor";
 
@@ -25,7 +32,7 @@ export interface BackfillPlan {
   scope: "site" | "congress";
   applied: boolean;
   bills: number;
-  /** Bills that matter (Sonnet); the rest go to Luna batches. Unknown for bills not yet on the site. */
+  /** Bills that matter (written directly); the rest go to batches. Unknown for bills not yet on the site. */
   matters: number | null;
   estimatedUsd: number;
   /** At the current per-run caps and the backfill's share of the daily budget; -1 when the budget is 0. */
@@ -37,13 +44,12 @@ function round(n: number, places = 2): number {
   return Math.round(n * 10 ** places) / 10 ** places;
 }
 
-/** Days to drain `luna` batch bills and `sonnet` rewrites at the sweep's hourly caps and the daily budget. */
-function daysFor(env: Env, luna: number, sonnet: number): number {
-  const byCaps = Math.max(luna / (DIGEST_BATCH_BILLS_PER_RUN * 24), sonnet / (DIGEST_REWRITES_PER_RUN * 24));
+/** Days to drain `rest` batch bills and `matters` direct ones at the sweep's hourly caps and the daily budget. */
+function daysFor(env: Env, rest: number, matters: number): number {
+  const byCaps = Math.max(rest / (DIGEST_BATCH_BILLS_PER_RUN * 24), matters / (DIGEST_REWRITES_PER_RUN * 24));
   const perDay = dailyBudget(env);
-  const cost = luna * BACKFILL_COST_PER_BILL.luna + sonnet * BACKFILL_COST_PER_BILL.sonnet;
   if (perDay <= 0) return -1;
-  const byBudget = cost / (perDay * DIGEST_BACKFILL_BUDGET_SHARE);
+  const byBudget = backfillCost(env, rest, matters) / (perDay * DIGEST_BACKFILL_BUDGET_SHARE);
   return round(Math.max(byCaps, byBudget), 1);
 }
 
@@ -64,7 +70,7 @@ export async function runSummaryBackfill(
   if (options.scope === "site") {
     const chosen = site.slice(0, options.limit ?? site.length);
     const matters = chosen.filter((b) => b.matters).length;
-    const luna = chosen.length - matters;
+    const rest = chosen.length - matters;
     if (options.apply) await enqueueDigestJobs(env.DB, chosen, "new", (options.now ?? new Date()).toISOString(), "backfill");
     else notes.push("Dry run: nothing queued. Add apply=1 to queue these bills.");
     return {
@@ -72,8 +78,8 @@ export async function runSummaryBackfill(
       applied: options.apply,
       bills: chosen.length,
       matters,
-      estimatedUsd: round(luna * BACKFILL_COST_PER_BILL.luna + matters * BACKFILL_COST_PER_BILL.sonnet),
-      estimatedDays: daysFor(env, luna, matters),
+      estimatedUsd: round(backfillCost(env, rest, matters)),
+      estimatedDays: daysFor(env, rest, matters),
       notes,
     };
   }
@@ -86,9 +92,9 @@ export async function runSummaryBackfill(
   const bills = Math.max(0, (total ?? 0) - (await countCurrentSummaries(env.DB, congress)));
   // Bills that matter are the ones on the site with votes or actions; the rest of the Congress is mostly first summaries.
   const matters = site.filter((b) => b.matters).length;
-  const luna = Math.max(0, bills - matters);
+  const rest = Math.max(0, bills - matters);
   notes.push(
-    "Bills not yet on the site get a stub row and a first summary (Luna, batched); bills that matter get Sonnet.",
+    "Bills not yet on the site get a stub row and a first summary; bills that matter are written first.",
     `Backfill jobs go after new bills and use at most ${DIGEST_BACKFILL_BUDGET_SHARE * 100}% of the $${dailyBudget(env)}/day budget; raise DIGEST_DAILY_BUDGET_USD to go faster.`,
     "Every bill gets a title-only row on the site until its summary is written; the feed only lists recent activity."
   );
@@ -113,8 +119,8 @@ export async function runSummaryBackfill(
     applied: options.apply,
     bills,
     matters,
-    estimatedUsd: round(luna * BACKFILL_COST_PER_BILL.luna + matters * BACKFILL_COST_PER_BILL.sonnet),
-    estimatedDays: daysFor(env, luna, matters),
+    estimatedUsd: round(backfillCost(env, rest, matters)),
+    estimatedDays: daysFor(env, rest, matters),
     notes,
   };
 }

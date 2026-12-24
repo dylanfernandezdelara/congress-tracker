@@ -42,7 +42,7 @@ import { getDigest, storedGenerator } from "../d1/digests";
 import { getPipelineState, setPipelineState } from "../d1/pipeline-state";
 import { budgetLeft, dailyBudget, recordSpend, spentToday } from "../digest/budget";
 import { estimateCost } from "../digest/cost";
-import { newBillModel, type DigestModel } from "../digest/models";
+import { digestModel, type DigestModel } from "../digest/models";
 import {
   AccountError,
   cancelBatch,
@@ -53,11 +53,10 @@ import {
 } from "../digest/openrouter-client";
 import { prepareBill, type PreparedBill } from "../digest/prepare";
 import {
-  combineWithFallback,
+  combineWithRetry,
   firstPassMessages,
   isLong,
   notesFrom,
-  otherModel,
   storeReply,
   writeSummary,
   type Tier,
@@ -105,18 +104,13 @@ export const refKey = (ref: BillRef): string => `${ref.congress}-${ref.type.toLo
 const label = (ref: BillRef) => billLabel(ref.type, ref.number, ref.congress);
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-/** Bills that matter are rewrites; everything else a first summary. */
+/** Bills that matter ("rewrite") are written first, directly; everything else goes to the batch. */
 const tierOf = (job: DigestJob): Tier => (job.matters ? "rewrite" : "new");
 
-/**
- * Nothing to do when the stored summary was written from these same inputs at this tier or above. A bill that came
- * to matter since its first summary is rewritten even with unchanged inputs; long bills are Luna at every tier.
- */
-async function isCurrent(env: Env, prepared: PreparedBill, tier: Tier): Promise<boolean> {
+/** Nothing to do when the stored summary was written from these same inputs. */
+async function isCurrent(env: Env, prepared: PreparedBill): Promise<boolean> {
   const row = await getDigest(env.DB, prepared.ref.congress, prepared.ref.type, prepared.ref.number);
-  const generator = storedGenerator(row?.digest_json ?? null);
-  if (!generator || generator.fingerprint !== prepared.fingerprint) return false;
-  return generator.tier === "rewrite" || tier === "new" || generator.long;
+  return storedGenerator(row?.digest_json ?? null)?.fingerprint === prepared.fingerprint;
 }
 
 function describe(outcome: WriteOutcome): string {
@@ -131,6 +125,9 @@ function describe(outcome: WriteOutcome): string {
       return "";
   }
 }
+
+/** Bills written side by side when the model has no batch lane. */
+const DIRECT_CONCURRENCY = 4;
 
 /** Longest last-failure reason carried into a parked message. */
 const PARK_REASON_MAX = 200;
@@ -170,7 +167,7 @@ class Sweep {
   /** Real clock, not `now`: this bounds how long the run spends writing. */
   private readonly writeDeadline = Date.now() + DIGEST_SWEEP_WRITE_WINDOW_MS;
   private readonly runDeadline = Date.now() + DIGEST_SWEEP_RUN_WINDOW_MS;
-  /** Long bills that matter: Luna at every tier, so they go in the batch at half price instead of a slow direct write. */
+  /** Long bills that matter: a direct part-by-part write takes minutes, so they go in the batch at half price. */
   private readonly longRewrites: Array<{ job: DigestJob; prepared: PreparedBill }> = [];
 
   constructor(
@@ -194,9 +191,9 @@ class Sweep {
    *
    * What `attempts` counts: the model's failures on these inputs (rejected replies, provider errors, timeouts), the
    * things that would fail the same way again. Our own limits are not the bill's fault: a refusing account, and a
-   * short budget (`over_budget`, checked before every paid call, including the fallback and the long-bill combine).
+   * short budget (`over_budget`, checked before every paid call, including the retry and the long-bill combine).
    * - Nothing was sent (`sent: false`, or a refusing account): the try is given back.
-   * - The first model was paid and rejected, then the budget blocked the fallback (`sent: true`): the try counts, since
+   * - The first try was paid and rejected, then the budget blocked the retry (`sent: true`): the try counts, since
    *   that rejection was a real model failure, but the job is never parked on it; it is requeued with the budget reason.
    * Either way the job waits in the queue for tomorrow's budget, and no more direct writes start this run.
    */
@@ -308,7 +305,7 @@ class Sweep {
       for (const job of jobs) {
         if (budget <= 0 || this.pastRunDeadline()) break;
         budget -= 1;
-        const done = await this.collectJob(job, byBill.get(refKey(job)) ?? new Map());
+        const done = await this.collectJob(job, batch.model, byBill.get(refKey(job)) ?? new Map());
         if (!done) break;
         left -= 1;
         this.result.collected += 1;
@@ -333,7 +330,7 @@ class Sweep {
   }
 
   /** Returns false when the run is out of write capacity and the job was left for the next run. */
-  private async collectJob(job: DigestJob, items: Map<string, BatchResultItem>): Promise<boolean> {
+  private async collectJob(job: DigestJob, batchModel: string, items: Map<string, BatchResultItem>): Promise<boolean> {
     try {
       const prepared = await prepareBill(this.env, job);
       if (prepared.fingerprint !== job.fingerprint) {
@@ -341,32 +338,29 @@ class Sweep {
         await settleJob(this.env.DB, job, "queued", { error: "changed during batch" });
         return true;
       }
-      // Short bills in a batch were sent as first summaries; long ones keep their tier (Luna at every tier).
+      // Short bills in a batch were sent as first summaries; long ones keep their tier.
       const tier: Tier = isLong(prepared) ? tierOf(job) : "new";
-      const luna = newBillModel(this.env);
       if (isLong(prepared)) {
         // The combine pass is a paid direct call either way.
         if (!this.canWriteNow()) return false;
         const notes = notesFrom(firstPassMessages(prepared).map(({ key }) => items.get(key)?.content ?? null));
-        // Only the combine switches model; the part notes are kept, never re-read at full price. Each combine checks
-        // the budget before it is sent.
-        await this.paidWrite(job, prepared, () => combineWithFallback(this.env, prepared, { tier, model: luna, notes, priorCost: 0 }));
+        // A rejected combine is retried on the same notes, never re-read at full price. Each combine checks the budget
+        // before it is sent.
+        await this.paidWrite(job, prepared, () => combineWithRetry(this.env, prepared, { tier, model: digestModel(this.env), notes, priorCost: 0 }));
         return true;
       }
-      const stored = await storeReply(this.env, prepared, { tier, model: luna.id, content: items.get("single")?.content ?? null, cost: 0 });
+      const stored = await storeReply(this.env, prepared, { tier, model: batchModel, content: items.get("single")?.content ?? null, cost: 0 });
       if (stored.status === "stored") {
         this.result.stored += 1;
         await settleJob(this.env.DB, job, "done", { fingerprint: prepared.fingerprint, attempts: 0 });
         return true;
       }
-      // A missing, unparseable or rejected reply goes straight to the other model.
+      // A missing, unparseable or rejected reply is written directly.
       if (!this.canWriteNow()) {
         await settleJob(this.env.DB, job, "queued", { error: describe(stored) });
         return true;
       }
-      await this.paidWrite(job, prepared, () =>
-        writeSummary(this.env, prepared, tier, { model: otherModel(this.env, luna), retry: false, lastTry: true })
-      );
+      await this.paidWrite(job, prepared, () => writeSummary(this.env, prepared, tier, { retry: false, lastTry: true }));
       return true;
     } catch (err) {
       await this.fail(job, err);
@@ -455,7 +449,7 @@ class Sweep {
     this.result.rechecked = bills.length;
   }
 
-  // 4. Bills that matter, written now with Sonnet, a few per run. Long ones join the Luna batch.
+  // 4. Bills that matter, written now, a few per run. Long ones join the batch.
   async rewrite(limit: number): Promise<void> {
     let writes = 0;
     for (const job of await selectQueuedJobs(this.env.DB, { matters: true, limit: DIGEST_REWRITE_SCAN_PER_RUN })) {
@@ -464,7 +458,7 @@ class Sweep {
       if (job.origin === "backfill" && !(await this.backfillHasBudget())) return;
       try {
         const prepared = await prepareBill(this.env, job);
-        if (await isCurrent(this.env, prepared, "rewrite")) {
+        if (await isCurrent(this.env, prepared)) {
           this.result.unchanged += 1;
           await settleJob(this.env.DB, job, "done", { readFailures: 0 });
           continue;
@@ -487,28 +481,28 @@ class Sweep {
     }
   }
 
-  // 5. Everything else, in one Luna batch (half price; results usually within minutes, collected next run).
+  // 5. Everything else, in one batch (half price, collected by a later run), or directly when the model has none.
   async submit(limit: number): Promise<void> {
-    const ready: PreparedBill[] = this.longRewrites.map(({ prepared }) => prepared);
-    let tokens = ready.reduce((n, p) => n + p.totalTokens, 0);
+    const ready = [...this.longRewrites];
+    let tokens = ready.reduce((n, { prepared }) => n + prepared.totalTokens, 0);
     for (const job of await selectQueuedJobs(this.env.DB, { matters: false, limit: DIGEST_BATCH_SCAN_PER_RUN })) {
       if (ready.length >= limit + this.longRewrites.length || tokens >= DIGEST_BATCH_MAX_TOKENS || this.pastRunDeadline()) break;
       if (job.origin === "backfill" && !(await this.backfillHasBudget())) break;
       try {
         const prepared = await prepareBill(this.env, job);
-        if (await isCurrent(this.env, prepared, "new")) {
+        if (await isCurrent(this.env, prepared)) {
           this.result.unchanged += 1;
           await settleJob(this.env.DB, job, "done", { readFailures: 0 });
         } else if (await this.parkedJob(job, prepared)) {
           continue;
         } else if (Sweep.attemptsFor(job, prepared.fingerprint) >= DIGEST_BATCH_MAX_ATTEMPTS && !isLong(prepared)) {
           // Batches keep failing for these inputs: write the bill directly, if the run has room. Long bills stay in
-          // batches (Luna either way, and a direct part-by-part write takes minutes); they park at DIGEST_MAX_ATTEMPTS.
+          // batches (a direct part-by-part write takes minutes); they park at DIGEST_MAX_ATTEMPTS.
           if (this.canWriteNow() && (await budgetLeft(this.env)) > 0) {
             await this.paidWrite(job, prepared, () => writeSummary(this.env, prepared, "new"));
           }
         } else {
-          ready.push(prepared);
+          ready.push({ job, prepared });
           tokens += Math.max(prepared.totalTokens, 1);
         }
       } catch (err) {
@@ -516,8 +510,9 @@ class Sweep {
       }
     }
     if (ready.length === 0) return;
-    const model = newBillModel(this.env);
-    const requests = ready.flatMap((prepared) =>
+    const model = digestModel(this.env);
+    if (!model.batchPrice) return this.writeDirect(ready);
+    const requests = ready.flatMap(({ prepared }) =>
       firstPassMessages(prepared).map(({ key, messages }) => ({ customId: `${refKey(prepared.ref)}:${key}`, messages }))
     );
     // Counted against the budget of the day the batch is submitted (its submitted_at, this.now); the difference is
@@ -533,12 +528,25 @@ class Sweep {
       await recordSpend(this.env, estimate, this.now);
       await markJobsBatched(
         this.env.DB,
-        ready.map((prepared) => ({ ref: prepared.ref, fingerprint: prepared.fingerprint })),
+        ready.map(({ prepared }) => ({ ref: prepared.ref, fingerprint: prepared.fingerprint })),
         id
       );
       this.result.batched += ready.length;
     } catch (err) {
       this.result.warnings.push(`batch submit: ${message(err)}`);
+    }
+  }
+
+  /** The batch's stand-in for a model without one: a few bills at a time until the run's write window closes. */
+  private async writeDirect(ready: Array<{ job: DigestJob; prepared: PreparedBill }>): Promise<void> {
+    for (let i = 0; i < ready.length && Date.now() < this.writeDeadline; i += DIRECT_CONCURRENCY) {
+      const outcomes = await Promise.all(
+        ready
+          .slice(i, i + DIRECT_CONCURRENCY)
+          .map(({ job, prepared }) => this.paidWrite(job, prepared, () => writeSummary(this.env, prepared, tierOf(job))))
+      );
+      // No budget, or a refusing account: the next bill would stop the same way.
+      if (outcomes.some((o) => o.status === "over_budget" || (o.status === "failed" && o.account))) return;
     }
   }
 }
@@ -549,9 +557,9 @@ export function estimateBatchCost(model: DigestModel, requests: Array<{ messages
 }
 
 /**
- * Hourly plain-language summaries. Collects finished Luna batches, finds bills Congress.gov updated since the last
+ * Hourly plain-language summaries. Collects finished batches, finds bills Congress.gov updated since the last
  * run, re-checks bills still waiting on their text or CRS summary, rewrites bills that matter (a few per run), and
- * sends everything else to one Luna batch. A bill whose inputs are unchanged costs no model call. Never throws;
+ * sends everything else to one batch. A bill whose inputs are unchanged costs no model call. Never throws;
  * problems are reported in `warnings`.
  */
 export async function runSummarySweep(
@@ -561,6 +569,10 @@ export async function runSummarySweep(
   const sweep = new Sweep(env, options.now ?? new Date(), options.syncWrites ?? DIGEST_SYNC_WRITES_PER_RUN);
   if (!env.OPENROUTER_API_KEY?.trim()) {
     sweep.result.warnings.push("OPENROUTER_API_KEY not set; summaries skipped");
+    return sweep.result;
+  }
+  if (!env.DIGEST_MODEL?.trim()) {
+    sweep.result.warnings.push("DIGEST_MODEL not set; summaries skipped");
     return sweep.result;
   }
   const steps: Array<[string, () => Promise<void>]> = [

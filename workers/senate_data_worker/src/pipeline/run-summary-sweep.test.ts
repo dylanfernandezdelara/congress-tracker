@@ -58,7 +58,7 @@ vi.mock("../digest/prepare", () => ({ prepareBill: (...a: unknown[]) => mockPrep
 vi.mock("../digest/write", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../digest/write")>()),
   storeReply: (...a: unknown[]) => mockStoreReply(...a),
-  combineWithFallback: (...a: unknown[]) => mockCombine(...a),
+  combineWithRetry: (...a: unknown[]) => mockCombine(...a),
   writeSummary: (...a: unknown[]) => mockWrite(...a),
 }));
 vi.mock("../sources/updated-bills", () => ({ fetchUpdatedBillsPage: (...a: unknown[]) => mockFetchUpdated(...a) }));
@@ -66,7 +66,7 @@ vi.mock("../sources/updated-bills", () => ({ fetchUpdatedBillsPage: (...a: unkno
 import { parkedMessage, runSummarySweep } from "./run-summary-sweep";
 
 const NOW = new Date("2026-09-26T12:20:00.000Z");
-const env = { CONGRESS: "119", SESSION: "2", DB: {} as D1Database, CONGRESS_API_KEY: "k", OPENROUTER_API_KEY: "k" } as Env;
+const env = { CONGRESS: "119", SESSION: "2", DB: {} as D1Database, CONGRESS_API_KEY: "k", OPENROUTER_API_KEY: "k", DIGEST_MODEL: "openai/gpt-6-luna" } as Env;
 
 const job = (number: number, overrides: Partial<DigestJob> = {}): DigestJob => ({
   congress: 119,
@@ -112,7 +112,6 @@ function prepared(number: number, overrides: Partial<PreparedBill> = {}): Prepar
 
 const stored = { status: "stored", model: "m", cost: 0, warnings: [] };
 
-const SONNET = "anthropic/claude-sonnet-5";
 const settled = () => jobsApi.settleJob.mock.calls.map((c) => [(c[1] as DigestJob).number, c[2]]);
 const settledWith = () => jobsApi.settleJob.mock.calls.map((c) => [(c[1] as DigestJob).number, c[2], c[3]]);
 const openBatch = (overrides: Record<string, unknown> = {}) => ({
@@ -182,8 +181,10 @@ describe("runSummarySweep", () => {
         [1, "reply 1"],
         [3, "reply 3"],
       ]);
+      // The model that wrote the batch, which a config change since may not match.
+      expect(mockStoreReply.mock.calls[0]![2]).toMatchObject({ model: openBatch().model });
       expect(mockWrite).toHaveBeenCalledTimes(1);
-      expect(mockWrite.mock.calls[0]![3]).toMatchObject({ model: { id: SONNET }, retry: false });
+      expect(mockWrite.mock.calls[0]![3]).toEqual({ retry: false, lastTry: true });
       // The paid try is counted before the call.
       expect(jobsApi.markAttempt).toHaveBeenCalledWith(env.DB, expect.objectContaining({ number: 3 }), "fp3", 2);
       expect(jobsApi.markAttempt.mock.invocationCallOrder[0]).toBeLessThan(mockWrite.mock.invocationCallOrder[0]!);
@@ -199,7 +200,7 @@ describe("runSummarySweep", () => {
       expect(result).toMatchObject({ collected: 3, stored: 2, spentUsd: 0.014 });
     });
 
-    it("combines a long bill's batch notes with Luna as one paid try (the fallback lives in combineWithFallback)", async () => {
+    it("combines a long bill's batch notes as one paid try (the retry lives in combineWithRetry)", async () => {
       mockPrepare.mockResolvedValue(prepared(1, { parts: longParts, totalTokens: 40_000, basis: "text" }));
       mockGetBatch.mockResolvedValue({
         status: "completed",
@@ -583,7 +584,7 @@ describe("runSummarySweep", () => {
       expect(result.warnings).toContain("daily summary budget spent; rewrites resume tomorrow");
     });
 
-    it("sends other bills to one Luna batch and counts its estimated cost now", async () => {
+    it("sends other bills to one batch and counts its estimated cost now", async () => {
       jobsApi.selectQueuedJobs.mockImplementation(
         onlyNew([
           job(1),
@@ -646,6 +647,25 @@ describe("runSummarySweep", () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("writes directly when the model has no batch variant, and stops once the account refuses", async () => {
+      const direct = { ...env, DIGEST_MODEL: "meta/muse-ember-1.1" } as Env;
+      jobsApi.selectQueuedJobs.mockImplementation(onlyNew([1, 2, 3, 4, 5, 6].map((n) => job(n))));
+      mockWrite.mockResolvedValue(stored);
+      expect(await runSummarySweep(direct, { now: NOW, discover: false })).toMatchObject({ stored: 6, batched: 0 });
+      expect(mockSubmitBatch).not.toHaveBeenCalled();
+
+      mockWrite.mockClear();
+      mockWrite.mockResolvedValue({ status: "failed", cost: 0, reason: "OpenRouter account: no credits", account: true });
+      await runSummarySweep(direct, { now: NOW, discover: false });
+      expect(mockWrite).toHaveBeenCalledTimes(4);
+    });
+
+    it("does nothing without a model setting", async () => {
+      const result = await runSummarySweep({ ...env, DIGEST_MODEL: "" } as Env, { now: NOW });
+      expect(result.warnings).toEqual(["DIGEST_MODEL not set; summaries skipped"]);
+      expect(mockPrepare).not.toHaveBeenCalled();
     });
 
     it("holds the batch when the day's remaining budget cannot cover its estimate", async () => {

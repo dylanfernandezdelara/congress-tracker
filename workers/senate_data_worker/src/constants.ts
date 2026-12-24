@@ -40,7 +40,7 @@ export const EXECUTIVE_LINK_MIN_CONFIDENCE = 0.75;
 export const DIGEST_REFRESH_MAX_BILLS = 25;
 /**
  * Plain-language summaries (pipeline/run-summary-sweep.ts, hourly). Bills that matter are rewritten directly, a
- * few per run; everything else goes to one Luna batch per run. Spend is also capped per day (DIGEST_DAILY_BUDGET_USD).
+ * few per run; everything else goes to one batch per run. Spend is also capped per day (DIGEST_DAILY_BUDGET_USD).
  */
 export const DIGEST_REWRITES_PER_RUN = 5;
 export const DIGEST_BATCH_BILLS_PER_RUN = 40;

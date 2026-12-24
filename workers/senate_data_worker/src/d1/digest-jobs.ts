@@ -6,8 +6,8 @@ import { DIGEST_SOURCE_TITLE_FALLBACK } from "./digests";
 
 /**
  * The plain-language summary queue. A job is one bill: "queued" when its sources may have changed, "batched" while
- * its first pass is in a Luna batch, "done" once its summary is current. Tiers only go up: a bill that matters
- * (floor vote, reported by committee, law, in the feed) is rewritten by Sonnet.
+ * its first pass is in a batch, "done" once its summary is current. Tiers only go up: a bill that matters
+ * (floor vote, reported by committee, law, in the feed) is written first, directly.
  */
 
 export type JobTier = "new" | "rewrite";
@@ -343,7 +343,7 @@ export async function countQueuedJobs(db: D1Database): Promise<number> {
 
 /**
  * Bills on the site without a summary from the current writer (none, a title fallback, or an older model's), that
- * are not already waiting in the queue. `matters` as in the queue, so the backfill can estimate Sonnet rewrites.
+ * are not already waiting in the queue. `matters` as in the queue, so the backfill can estimate direct writes.
  */
 export async function selectBackfillSiteBills(db: D1Database, congress: number): Promise<Array<BillRef & { matters: boolean }>> {
   await ensureSchema(db);

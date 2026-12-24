@@ -20,7 +20,7 @@ vi.mock("../sources/updated-bills", () => ({ fetchUpdatedBillsPage: (...a: unkno
 
 import { runSummaryBackfill } from "./run-summary-backfill";
 
-const env = { CONGRESS: "119", SESSION: "2", DB: {} as D1Database, CONGRESS_API_KEY: "k", DIGEST_DAILY_BUDGET_USD: "1" } as Env;
+const env = { CONGRESS: "119", SESSION: "2", DB: {} as D1Database, CONGRESS_API_KEY: "k", DIGEST_DAILY_BUDGET_USD: "1", DIGEST_MODEL: "openai/gpt-6-luna" } as Env;
 const bill = (number: number, matters = false) => ({ congress: 119, type: "HR", number, matters });
 
 describe("runSummaryBackfill", () => {
@@ -34,7 +34,7 @@ describe("runSummaryBackfill", () => {
   it("only counts and estimates on a dry run", async () => {
     const plan = await runSummaryBackfill(env, { scope: "site", apply: false });
 
-    expect(plan).toMatchObject({ scope: "site", applied: false, bills: 3, matters: 1, estimatedUsd: 0.02 });
+    expect(plan).toMatchObject({ scope: "site", applied: false, bills: 3, matters: 1, estimatedUsd: 0 });
     expect(mockEnqueue).not.toHaveBeenCalled();
     expect(plan.notes[0]).toMatch(/Dry run/);
   });
@@ -50,8 +50,8 @@ describe("runSummaryBackfill", () => {
     const dry = await runSummaryBackfill(env, { scope: "congress", apply: false });
     // 1,000 bills already have current summaries and cost nothing.
     expect(dry).toMatchObject({ bills: 14_000, matters: 1 });
-    expect(dry.estimatedUsd).toBeCloseTo(13_999 * 0.0009 + 0.014, 1);
-    // Budget-bound: ~$13.5 at half of $1/day.
+    expect(dry.estimatedUsd).toBeCloseTo(13_999 * 0.0009 + 0.0018, 1);
+    // Budget-bound: ~$12.6 at half of $1/day.
     expect(dry.estimatedDays).toBeGreaterThan(20);
     expect(mockSetState).not.toHaveBeenCalled();
 

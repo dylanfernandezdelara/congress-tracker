@@ -3,7 +3,7 @@ import type { Env } from "../config";
 import { AccountError, chatCompletion, getBatch, requestBody, submitBatch } from "./openrouter-client";
 
 const env = { OPENROUTER_API_KEY: "k" } as Env;
-const model = { id: "openai/gpt-6-luna", maxTokens: 100 };
+const model = { id: "openai/gpt-6-luna", maxTokens: 100, price: { input: 0.1, output: 0.5 } };
 const messages = { system: "s", user: "u" };
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
@@ -151,7 +151,7 @@ describe("openrouter client", () => {
 describe("requestBody", () => {
   it("asks for a JSON object only when the model says so", () => {
     const m = { system: "s", user: "u" };
-    expect(requestBody({ id: "x", maxTokens: 10, json: true }, m).response_format).toEqual({ type: "json_object" });
-    expect(requestBody({ id: "x", maxTokens: 10 }, m)).not.toHaveProperty("response_format");
+    expect(requestBody({ id: "x", maxTokens: 10, price: { input: 1, output: 1 }, json: true }, m).response_format).toEqual({ type: "json_object" });
+    expect(requestBody({ id: "x", maxTokens: 10, price: { input: 1, output: 1 } }, m)).not.toHaveProperty("response_format");
   });
 });

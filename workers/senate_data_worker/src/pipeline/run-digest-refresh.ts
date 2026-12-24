@@ -28,7 +28,7 @@ function formatBillKey(bill: BillRef): string {
 }
 
 /**
- * Admin: rewrite named bills now, through the same writer as the hourly sweep (Sonnet; Luna for giant bills),
+ * Admin: rewrite named bills now, through the same writer as the hourly sweep,
  * whatever their fingerprint. Counts against the daily budget.
  */
 export async function runDigestRefreshPipeline(env: Env, bills: BillRef[]): Promise<RunDigestRefreshResult> {
