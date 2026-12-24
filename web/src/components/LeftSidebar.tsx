@@ -3,6 +3,7 @@ import { crossVoteLabel } from '@congress-tracker/shared/cross-vote-label'
 
 import type {
   DefectorEntry,
+  DefectorsResponse,
   PortfolioEntry,
   PortfolioMovers,
   SessionStatsResponse,
@@ -16,7 +17,7 @@ import { MemberProfileTrigger } from './MemberProfileTrigger'
 
 type LeftSidebarProps = {
   session: UseAsyncDataResult<SessionStatsResponse>
-  defectors: UseAsyncDataResult<ChamberPair<DefectorEntry[]>>
+  defectors: UseAsyncDataResult<ChamberPair<DefectorsResponse | null>>
   portfolios: UseAsyncDataResult<ChamberPair<PortfolioMovers>>
   onRetry?: () => void
 }
@@ -38,9 +39,9 @@ function formatPartyState(party: string | null, state: string | null): string {
   return party ?? state ?? ''
 }
 
-function defectorHook(entry: DefectorEntry): string {
+function defectorHook(entry: DefectorEntry, when: string): string {
   const times = entry.cross_vote_count === 1 ? 'once' : `${entry.cross_vote_count} times`
-  const lead = `Voted against their party ${times} this session`
+  const lead = `Voted against their party ${times} ${when}`
   if (entry.recent_example) {
     const bill = formatShortBillId(entry.recent_example.bill_type, entry.recent_example.bill_number)
     return entry.cross_vote_count > 1 ? `${lead} · latest on ${bill}` : `${lead}, on ${bill}`
@@ -56,14 +57,22 @@ function portfolioHook(entry: PortfolioEntry, direction: 'gain' | 'loss'): strin
   return `Disclosed holdings est. down ${pct}% this session`
 }
 
+/** `current` is the session the site is in; early in a new one the list may still be the previous session's. */
 function buildSpotlights(
-  defectors: DefectorEntry[],
+  source: DefectorsResponse | null | undefined,
   portfolios: PortfolioMovers | undefined,
+  current: SessionStatsResponse | null,
 ): MemberSpotlight[] {
   const seen = new Set<string>()
   const spotlights: MemberSpotlight[] = []
 
-  for (const defector of defectors) {
+  const isPrevious =
+    source != null &&
+    current != null &&
+    (source.congress !== current.congress || source.session !== current.session)
+  const when = isPrevious ? 'last session' : 'this session'
+
+  for (const defector of source?.defectors ?? []) {
     if (spotlights.length >= MAX_SPOTLIGHTS) break
     seen.add(defector.bioguide_id)
     spotlights.push({
@@ -71,7 +80,7 @@ function buildSpotlights(
       name: defector.name,
       party: defector.party,
       state: defector.state,
-      hook: defectorHook(defector),
+      hook: defectorHook(defector, when),
       tone: 'neutral',
       cross_vote_count: defector.cross_vote_count,
     })
@@ -140,6 +149,7 @@ function MemberSpotlightCard({ member }: { member: MemberSpotlight }) {
 
 function ChamberSection({
   title,
+  session,
   defectors,
   portfolios,
   defectorsLoading,
@@ -148,7 +158,8 @@ function ChamberSection({
   portfoliosError,
 }: {
   title: 'House' | 'Senate'
-  defectors: DefectorEntry[]
+  session: SessionStatsResponse | null
+  defectors: DefectorsResponse | null | undefined
   portfolios: PortfolioMovers | undefined
   defectorsLoading: boolean
   portfoliosLoading: boolean
@@ -156,8 +167,9 @@ function ChamberSection({
   portfoliosError: string | null
 }) {
   const spotlights = buildSpotlights(
-    defectorsError ? [] : defectors,
+    defectorsError ? null : defectors,
     portfoliosError ? undefined : portfolios,
+    session,
   )
   const loading = defectorsLoading || portfoliosLoading
 
@@ -198,7 +210,7 @@ export function LeftSidebar({ session, defectors, portfolios, onRetry }: LeftSid
 
   // The disclosure caveat belongs to portfolio spotlights; with only party-vote spotlights it explains nothing.
   const showsPortfolio = (['house', 'senate'] as const).some((chamber) =>
-    buildSpotlights(defectors.data?.[chamber] ?? [], portfolios.data?.[chamber]).some(
+    buildSpotlights(defectors.data?.[chamber], portfolios.data?.[chamber], session.data).some(
       (member) => member.tone !== 'neutral',
     ),
   )
@@ -231,7 +243,8 @@ export function LeftSidebar({ session, defectors, portfolios, onRetry }: LeftSid
       ) : null}
       <ChamberSection
         title="House"
-        defectors={defectors.data?.house ?? []}
+        session={session.data}
+        defectors={defectors.data?.house}
         portfolios={portfolios.data?.house}
         defectorsLoading={defectors.isLoading}
         portfoliosLoading={portfolios.isLoading}
@@ -241,7 +254,8 @@ export function LeftSidebar({ session, defectors, portfolios, onRetry }: LeftSid
       <div className="border-t border-border" />
       <ChamberSection
         title="Senate"
-        defectors={defectors.data?.senate ?? []}
+        session={session.data}
+        defectors={defectors.data?.senate}
         portfolios={portfolios.data?.senate}
         defectorsLoading={defectors.isLoading}
         portfoliosLoading={portfolios.isLoading}

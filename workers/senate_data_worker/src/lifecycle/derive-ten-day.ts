@@ -1,3 +1,4 @@
+import { congressEnd } from "../../../../shared/congress-session.mjs";
 import type { BillLifecycleDerived } from "../../../../shared/lifecycle-api-types";
 
 function toYmd(value: Date | string): string {
@@ -42,6 +43,8 @@ export function nonSundayDaysElapsed(presentedYmd: string, todayYmd: string): nu
 }
 
 export interface DeriveTenDayInput {
+  /** The bill's Congress: once it has ended, an unsigned bill dies instead of becoming law. */
+  congress: number;
   presentedDate: string | null;
   signedDate: string | null;
   vetoedDate: string | null;
@@ -53,7 +56,8 @@ export interface DeriveTenDayInput {
 /**
  * Article I §7 ten-day rule (excluding Sundays): after presentation, if the
  * President neither signs nor vetoes within 10 non-Sunday days and Congress is
- * in session, the bill becomes law without a signature.
+ * in session, the bill becomes law without a signature. If its Congress ends before the window does, the bill can
+ * still be signed until the deadline but cannot become law unsigned (a pocket veto).
  */
 export function deriveTenDayRule(input: DeriveTenDayInput): BillLifecycleDerived {
   const empty: BillLifecycleDerived = {
@@ -71,7 +75,9 @@ export function deriveTenDayRule(input: DeriveTenDayInput): BillLifecycleDerived
   const deadline = tenDayDeadlineDate(presented);
   const elapsed = nonSundayDaysElapsed(presented, today);
   // The window expires at the end of the deadline day; the bill is law the next day.
-  const becomesLawOn = addUtcDays(deadline, 1);
+  const outlivesCongress = deadline >= toYmd(congressEnd(input.congress));
+  if (outlivesCongress && elapsed > 10) return empty;
+  const becomesLawOn = outlivesCongress ? null : addUtcDays(deadline, 1);
 
   if (elapsed > 10) {
     return {

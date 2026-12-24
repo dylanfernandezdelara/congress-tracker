@@ -1,6 +1,6 @@
 import { getSummaryQueueHealth } from "../d1/digest-jobs";
 import { type Env } from "../config";
-import { congressNumber, sessionNumber } from "../config";
+import { activeSessions, congressNumber, currentSession, sessionNumber } from "../config";
 import { computeDefectors, computeRollDefectors } from "../analytics/defectors";
 import { buildMemberProfile } from "../analytics/member-profile";
 import { buildPortfolioMovers } from "../d1/disclosures";
@@ -11,6 +11,7 @@ import {
   getFeedPipelineFailure,
   getFeedPipelineScheduledSuccess,
   getFeedPipelineSkipped,
+  formerMemberCheck,
   getFeedPipelineSuccess,
   getLatestPassageVoteDate,
   getMissingDigestCount,
@@ -54,6 +55,7 @@ import {
 } from "../constants";
 import { normalizeFeedSearchQuery } from "../d1/feed-search";
 import { searchMembers } from "../d1/members";
+import { latestSessionWithVotes } from "../d1/member-session-stats";
 import { listPolicyAreas } from "../d1/policy-areas";
 import { tryRewriteBillOg } from "./bill-og";
 import { handleOgImageRoute, parseOgImagePath } from "./og-image";
@@ -92,7 +94,7 @@ import {
   cacheNoStore,
 } from "./responses";
 import {
-  getSenateVoteMenuCacheMeta,
+  getActiveSenateVoteMenuCacheMeta,
   isSenateVoteMenuXml,
   writeSenateVoteMenuCache,
 } from "../sources/senate-votes";
@@ -108,8 +110,6 @@ type RouteContext = {
 };
 
 async function loadIngestMonitor(env: Env) {
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
   const [
     latestPassageVoteDate,
     missingDigestCount,
@@ -134,7 +134,7 @@ async function loadIngestMonitor(env: Env) {
     getExecutivePostsPipelineSuccess(env.DB),
     getExecutivePostsPipelineScheduledSuccess(env.DB),
     getExecutivePostsPipelineFailure(env.DB),
-    getSenateVoteMenuCacheMeta(env.DB, congress, session),
+    getActiveSenateVoteMenuCacheMeta(env),
     getSummaryQueueHealth(env.DB).catch(() => undefined),
   ]);
 
@@ -176,8 +176,9 @@ async function healthResponse(env: Env, json: JsonFn): Promise<Response> {
     {
       status: ingest && !isIngestMonitorHealthy(ingest.status) ? "degraded" : "ok",
       timestamp: new Date().toISOString(),
-      congress: env.CONGRESS,
-      session: env.SESSION,
+      congress: String(congressNumber(env)),
+      session: String(sessionNumber(env)),
+      ingesting: activeSessions(env).map((s) => `${s.congress}-${s.session}`),
       data: {
         ingest,
         ...(dataError ? { error: dataError } : {}),
@@ -428,20 +429,20 @@ async function handleSenateVoteMenuRoute(
     return payloadTooLarge();
   }
 
-  const congress = congressNumber(env);
-  const session = sessionNumber(env);
-  if (!isSenateVoteMenuXml(xml, { congress, session })) {
+  const target = activeSessions(env).find((s) => isSenateVoteMenuXml(xml, s));
+  if (!target) {
     return json(
       {
         ok: false,
         error: "invalid_senate_vote_menu",
         message:
-          "Body must be Senate LIS vote_menu XML for this Worker's congress/session (vote_summary with vote_number rows).",
+          "Body must be Senate LIS vote_menu XML for a session this Worker ingests (vote_summary with vote_number rows).",
       },
       { status: 400, headers: PIPELINE_ADMIN_HEADERS }
     );
   }
 
+  const { congress, session } = target;
   const runFeed = url.searchParams.get("run_feed") === "1";
   return handlePipelineRoute(
     request,
@@ -484,8 +485,11 @@ const PIPELINE_ROUTES: Record<string, (ctx: RouteContext) => Promise<object>> = 
   "/__pipeline/run/summary-backfill": ({ env, url }) => {
     const scope = url.searchParams.get("scope") === "congress" ? "congress" : "site";
     const limit = Number.parseInt(url.searchParams.get("limit") ?? "", 10);
+    // ?congress=119 reaches an earlier Congress's bills after the changeover.
+    const congress = Number.parseInt(url.searchParams.get("congress") ?? "", 10);
     return runSummaryBackfill(env, {
       scope,
+      ...(Number.isFinite(congress) && congress > 0 ? { congress } : {}),
       apply: url.searchParams.get("apply") === "1",
       ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
     });
@@ -654,8 +658,6 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     );
   },
   "/stats/defectors.json": ({ env, url, json }) => {
-    const congress = congressNumber(env);
-    const session = sessionNumber(env);
     const asOf = new Date().toISOString();
     const chamber = parseChamber(url.searchParams.get("chamber"));
     if (!chamber) {
@@ -667,8 +669,10 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     return handleStatsJson(
       json,
       async (): Promise<DefectorsResponse> => {
-        const defectors = await computeDefectors(env.DB, congress, session, chamber, limit);
-        return { chamber, congress, session, defectors, as_of: asOf };
+        // Until the new session has votes, the last session's list stays up, under its own label.
+        const shown = (await latestSessionWithVotes(env.DB, { chamber })) ?? currentSession(env);
+        const defectors = await computeDefectors(env.DB, shown.congress, shown.session, chamber, limit);
+        return { chamber, ...shown, defectors, as_of: asOf };
       },
       "defectors unavailable"
     );
@@ -704,12 +708,14 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
     return handleStatsJson(
       json,
       async (): Promise<MembersSearchResponse> => {
-        const items = await searchMembers(env.DB, {
+        const isFormer = await formerMemberCheck(env.DB, congressNumber(env));
+        const found = await searchMembers(env.DB, {
           q,
           chamber: chamber.value,
           state: state.value,
           limit,
         });
+        const items = found.map((m) => (isFormer(m.bioguide_id) ? { ...m, former: true } : m));
         return { items, q, limit };
       },
       "member search unavailable"
@@ -745,7 +751,9 @@ const GET_ROUTES: Record<string, (ctx: RouteContext) => Promise<Response>> = {
           { status: 404, headers: { "Cache-Control": cacheNoStore } }
         );
       }
-      return json(profile satisfies MemberProfileResponse, {
+      const isFormer = await formerMemberCheck(env.DB, congress);
+      const body: MemberProfileResponse = isFormer(bioguideId) ? { ...profile, former: true } : profile;
+      return json(body, {
         status: 200,
         headers: { "Cache-Control": cacheLatest },
       });

@@ -198,6 +198,7 @@ export function stubHomeRouteDefaults(
       closest_margin: 2,
       date_range: { first: '2026-01-01', last: houseLast },
       coverage_days: 120,
+      latest_passage_vote_date: houseLast,
     },
     senate: {
       passage_vote_count: 5,
@@ -206,6 +207,7 @@ export function stubHomeRouteDefaults(
       closest_margin: 1,
       date_range: { first: '2026-01-01', last: senateLast },
       coverage_days: 120,
+      latest_passage_vote_date: senateLast,
     },
   })
   api.fetchTightnessStats?.mockResolvedValue(makeTightnessStats())

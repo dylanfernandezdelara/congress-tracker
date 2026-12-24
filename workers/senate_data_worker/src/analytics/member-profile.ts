@@ -19,6 +19,7 @@ import {
 } from "../d1/member-votes";
 import {
   getMemberSessionStats,
+  latestSessionWithVotes,
   selectRecentMemberCrossVotes,
   type MemberCrossVoteCore,
 } from "../d1/member-session-stats";
@@ -53,7 +54,8 @@ async function withFeedMembership(
 }
 
 /**
- * Build a member profile for the current session: roster identity plus
+ * Build a member profile for the member's newest session with votes (the given one until they have any), so a
+ * member who left, or whose chamber has not voted yet this Congress, keeps their last record: roster identity plus
  * passage-vote tallies, recent party-line breaks (with bill titles/headlines),
  * and primary-sponsored bills.
  *
@@ -69,6 +71,9 @@ export async function buildMemberProfile(
   const member = await getMember(db, bioguideId);
   if (!member) return null;
 
+  const voted = await latestSessionWithVotes(db, { bioguideId });
+  if (voted) ({ congress, session } = voted);
+
   const stats = await getMemberSessionStats(db, congress, session, bioguideId);
   if (stats) {
     const [recent_cross_votes, sponsored] = await Promise.all([
@@ -79,7 +84,7 @@ export async function buildMemberProfile(
         bioguideId,
         RECENT_CROSS_VOTE_LIMIT
       ).then((votes) => enrichRecentCrossVotes(db, votes)),
-      selectSponsoredBillsForMember(db, congress, bioguideId),
+      selectSponsoredBillsForMember(db, bioguideId),
     ]);
     const flagged = await withFeedMembership(db, recent_cross_votes, sponsored.bills);
     return {
@@ -134,7 +139,7 @@ async function buildMemberProfileLive(
 
   const [{ cross_vote_count, recent_cross_votes }, sponsored] = await Promise.all([
     computeMemberCrossVotes(db, member, memberVotes),
-    selectSponsoredBillsForMember(db, congress, member.bioguideId),
+    selectSponsoredBillsForMember(db, member.bioguideId),
   ]);
   const flagged = await withFeedMembership(db, recent_cross_votes, sponsored.bills);
 

@@ -74,4 +74,13 @@ describe('FederalControlCompact', () => {
     screen.getByRole('button', { name: 'Retry' }).click()
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
+
+  it('says whose seats it shows while the new roster is missing', () => {
+    render(
+      <FederalControlCompact
+        composition={{ ...composition, house: { ...composition.house, roster_congress: 119 } }}
+      />,
+    )
+    expect(screen.getByText(/Seats from the 119th Congress/)).toBeInTheDocument()
+  })
 })

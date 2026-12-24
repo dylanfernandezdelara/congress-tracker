@@ -17,6 +17,7 @@ export function lifecycleRowToApi(
     latest_action_date: row.latest_action_date,
     latest_action_text: row.latest_action_text,
     derived: deriveTenDayRule({
+      congress: row.congress,
       presentedDate: row.presented_date,
       signedDate: row.signed_date,
       vetoedDate: row.vetoed_date,

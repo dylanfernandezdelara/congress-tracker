@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { clearMemberProfileCache } from '../api/memberProfileCache'
-import type { DefectorEntry, PortfolioMovers, SessionStatsResponse } from '../api/types'
+import type { DefectorEntry, DefectorsResponse, PortfolioMovers, SessionStatsResponse } from '../api/types'
 import type { UseAsyncDataResult } from '../hooks/useAsyncData'
 import type { ChamberPair } from '../hooks/useStatsData'
 import { renderWithMemberProfile } from '../test/memberProfileHarness'
@@ -51,6 +51,17 @@ function chamberPair<T>(house: T, senate: T): ChamberPair<T> {
   }
 }
 
+function defectorPair(house: DefectorEntry[], senate: DefectorEntry[], congress = 119, sessionNumber = 2) {
+  const response = (chamber: 'House' | 'Senate', defectors: DefectorEntry[]): DefectorsResponse => ({
+    chamber,
+    congress,
+    session: sessionNumber,
+    defectors,
+    as_of: '2026-06-14T00:00:00.000Z',
+  })
+  return chamberPair<DefectorsResponse | null>(response('House', house), response('Senate', senate))
+}
+
 const session = asyncResult<SessionStatsResponse>({
   congress: 119,
   session: 2,
@@ -88,6 +99,7 @@ const session = asyncResult<SessionStatsResponse>({
     closest_margin: 2,
     date_range: { first: '2026-01-01', last: '2026-06-05' },
     coverage_days: 120,
+    latest_passage_vote_date: '2026-06-05',
   },
   senate: {
     passage_vote_count: 5,
@@ -96,6 +108,7 @@ const session = asyncResult<SessionStatsResponse>({
     closest_margin: 1,
     date_range: { first: '2026-01-01', last: '2026-06-05' },
     coverage_days: 120,
+    latest_passage_vote_date: '2026-06-05',
   },
 })
 
@@ -123,7 +136,7 @@ describe('LeftSidebar', () => {
   })
 
   it('opens the in-app member profile when a spotlight name is clicked', async () => {
-    const defectors = asyncResult(chamberPair([houseDefector], [] as DefectorEntry[]))
+    const defectors = asyncResult(defectorPair([houseDefector], []))
     const portfolios = asyncResult(chamberPair(emptyPortfolios, emptyPortfolios))
 
     renderWithMemberProfile(
@@ -141,7 +154,7 @@ describe('LeftSidebar', () => {
 
   it('renders missing and LIS: bioguide names as plain text', () => {
     const defectors = asyncResult(
-      chamberPair(
+      defectorPair(
         [
           {
             ...houseDefector,
@@ -170,5 +183,21 @@ describe('LeftSidebar', () => {
         screen.queryByRole('button', { name: `Open profile for ${name}` }),
       ).not.toBeInTheDocument()
     }
+  })
+  it('says "last session" while a new Congress has no votes yet', () => {
+    const newCongress = asyncResult<SessionStatsResponse>({ ...session.data!, congress: 120, session: 1 })
+    const portfolios = asyncResult(chamberPair(emptyPortfolios, emptyPortfolios))
+    const defectors = asyncResult(defectorPair([houseDefector], []))
+
+    const { unmount } = renderWithMemberProfile(
+      <LeftSidebar session={newCongress} defectors={defectors} portfolios={portfolios} />,
+    )
+    expect(screen.getByText('Voted against their party 5 times last session')).toBeInTheDocument()
+
+    unmount()
+    renderWithMemberProfile(
+      <LeftSidebar session={session} defectors={defectors} portfolios={portfolios} />,
+    )
+    expect(screen.getByText('Voted against their party 5 times this session')).toBeInTheDocument()
   })
 })

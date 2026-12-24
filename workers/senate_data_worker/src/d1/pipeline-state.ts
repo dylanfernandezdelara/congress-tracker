@@ -68,6 +68,24 @@ export async function getPipelineState<T>(db: D1Database, key: string): Promise<
   return readPipelineState<T>(db, key);
 }
 
+/** Who holds a seat now, from the last complete Congress.gov roster. `members` also keeps everyone who has left. */
+export const CURRENT_ROSTER_KEY = "current_member_roster";
+export interface CurrentRoster {
+  congress: number;
+  ids: string[];
+}
+
+/**
+ * Whether a stored member has left Congress. Only the current Congress's own roster can say so: before it is
+ * published, someone it does not list may be a member who was just sworn in.
+ */
+export async function formerMemberCheck(db: D1Database, congress: number): Promise<(bioguideId: string) => boolean> {
+  const roster = await readPipelineState<CurrentRoster>(db, CURRENT_ROSTER_KEY);
+  if (roster?.congress !== congress) return () => false;
+  const seated = new Set(roster.ids);
+  return (id) => !id.startsWith("LOCAL:") && !seated.has(id);
+}
+
 /** Generic pipeline_state write for resumable backfill watermarks. */
 export async function setPipelineState(
   db: D1Database,
@@ -273,9 +291,8 @@ export async function getLatestPassageVoteDate(env: Env): Promise<string | null>
     .prepare(
       `SELECT MAX(vote_date) AS latest_passage_vote_date
        FROM votes
-       WHERE is_passage = 1 AND congress = ?1`
+       WHERE is_passage = 1`
     )
-    .bind(congressNumber(env))
     .first<{ latest_passage_vote_date: string | null }>();
   return row?.latest_passage_vote_date ?? null;
 }

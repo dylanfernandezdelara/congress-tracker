@@ -250,14 +250,13 @@ export function lifecycleMapKey(
 }
 
 /**
- * Bills that became law in the given congress, newest first.
+ * Bills that became law, newest first, whichever Congress passed them.
  * Joins digest title/policy/headline when present. Excludes veto outcomes.
  * Attaches the latest passage-vote date from `votes` when recorded.
  * `item` is left null here; the recent-laws read model attaches feed items.
  */
 export async function selectRecentlyEnactedBills(
   db: D1Database,
-  congress: number,
   limit: number
 ): Promise<RecentLawItem[]> {
   await ensureSchema(db);
@@ -301,13 +300,12 @@ export async function selectRecentlyEnactedBills(
          ON v.bill_congress = l.congress
         AND v.bill_type = UPPER(l.bill_type)
         AND v.bill_number = l.bill_number
-       WHERE l.congress = ?
-         AND l.became_law_date IS NOT NULL
+       WHERE l.became_law_date IS NOT NULL
          AND (l.law_kind IS NULL OR l.law_kind NOT IN ('vetoed', 'pocket_vetoed'))
        ORDER BY l.became_law_date DESC, l.latest_action_date DESC
        LIMIT ?`
     )
-    .bind(congress, capped)
+    .bind(capped)
     .all<{
       congress: number;
       bill_type: string;

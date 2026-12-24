@@ -1,7 +1,13 @@
 /**
  * Environment bindings for the Congress Tracker worker.
  */
+import { activeSessionsAt, congressSessionAt } from "../../../shared/congress-session.mjs";
 import type { SenateBrowserBinding } from "./sources/senate-browser-xml";
+
+export interface CongressSession {
+  congress: number;
+  session: number;
+}
 
 export interface Env {
   DB: D1Database;
@@ -15,8 +21,12 @@ export interface Env {
    * plain Worker `fetch` is Akamai-blocked (HTTP 403). Optional in tests.
    */
   BROWSER?: SenateBrowserBinding;
-  CONGRESS: string;
-  SESSION: string;
+  /**
+   * Pins the Congress and session (both must be set). Unset in production, where the clock decides
+   * (shared/congress-session.mjs); tests pin them, and a pin is the break-glass if the clock is ever wrong.
+   */
+  CONGRESS?: string;
+  SESSION?: string;
   ALLOWED_ORIGIN?: string;
   /** Local dev only: set to 1 in .dev.vars to allow POST /__pipeline/run/* without PIPELINE_ADMIN_TOKEN. */
   DEV_OPEN_PIPELINE?: string;
@@ -65,10 +75,31 @@ export function parseIntSafe(value: string | undefined, fallback: number): numbe
   return parsed;
 }
 
-export function congressNumber(env: Env): number {
-  return parseIntSafe(env.CONGRESS, 119);
+function pinnedSession(env: Env): CongressSession | null {
+  const congress = parseIntSafe(env.CONGRESS, 0);
+  const session = parseIntSafe(env.SESSION, 0);
+  return congress > 0 && session > 0 ? { congress, session } : null;
 }
 
-export function sessionNumber(env: Env): number {
-  return parseIntSafe(env.SESSION, 2);
+export function currentSession(env: Env, now: Date = new Date()): CongressSession {
+  return pinnedSession(env) ?? congressSessionAt(now);
+}
+
+export function congressNumber(env: Env, now?: Date): number {
+  return currentSession(env, now).congress;
+}
+
+export function sessionNumber(env: Env, now?: Date): number {
+  return currentSession(env, now).session;
+}
+
+/** Sessions to ingest, oldest first: the previous one is included for the first 45 days of a new session. */
+export function activeSessions(env: Env, now: Date = new Date()): CongressSession[] {
+  const pinned = pinnedSession(env);
+  return pinned ? [pinned] : activeSessionsAt(now);
+}
+
+/** Distinct Congresses among {@link activeSessions}, oldest first. */
+export function activeCongresses(env: Env, now?: Date): number[] {
+  return [...new Set(activeSessions(env, now).map((s) => s.congress))];
 }

@@ -2,6 +2,7 @@ import { partyCssClass, partyDisplayName, partyShortLabel } from '@congress-trac
 
 import type { ChamberComposition, PartySeatCount, SessionStatsResponse } from '../api/types'
 import { sortPartySeatCounts } from '../utils/chamberSeats'
+import { congressOrdinal } from '../utils/billLabels'
 import { CURRENT_PRESIDENT } from '../constants/president'
 
 type FederalControlCompactProps = {
@@ -92,6 +93,7 @@ export function FederalControlCompact({
 
   if (!composition) return null
 
+  const rosterCongress = composition.house.roster_congress ?? composition.senate.roster_congress
   const presidentPartyName = partyDisplayName(CURRENT_PRESIDENT.party)
 
   return (
@@ -113,6 +115,11 @@ export function FederalControlCompact({
           </div>
         </li>
       </ul>
+      {rosterCongress ? (
+        <p className="text-caption font-normal text-faint">
+          Seats from the {congressOrdinal(rosterCongress)} Congress. The new member list is not published yet.
+        </p>
+      ) : null}
     </section>
   )
 }

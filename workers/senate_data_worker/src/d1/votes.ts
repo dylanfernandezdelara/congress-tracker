@@ -39,18 +39,17 @@ function toVoteKeys(rows: ExistingVoteKeyRow[] | null | undefined): Set<string> 
  */
 export async function selectExistingVoteKeys(
   db: D1Database,
-  lookbackDate: string,
-  congress: number
+  lookbackDate: string
 ): Promise<Set<string>> {
   await ensureSchema(db);
   const { results } = await db
     .prepare(
       `SELECT chamber, congress, session, roll_number
        FROM votes
-       WHERE vote_date >= ? AND congress = ?
+       WHERE vote_date >= ?
          AND (is_passage = 1 OR TRIM(question) <> '')`
     )
-    .bind(lookbackDate, congress)
+    .bind(lookbackDate)
     .all<ExistingVoteKeyRow>();
 
   return toVoteKeys(results);

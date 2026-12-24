@@ -21,6 +21,11 @@ describe("hard excludes", () => {
     expect(isJunkIntroTitle("An Act for the relief of Jane Doe")).toBe(true);
   });
 
+  it("drops numbers held back at the start of a Congress", () => {
+    expect(isJunkIntroTitle("Reserved for the Speaker.")).toBe(true);
+    expect(isJunkIntroTitle("Reserved for the Minority Leader.")).toBe(true);
+  });
+
   it("drops USPS / Post Office facility designation titles", () => {
     expect(
       isJunkIntroTitle(

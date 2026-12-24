@@ -80,9 +80,8 @@ function createLifecycleQueryDb(opts: {
       }));
   }
 
-  function enactedResults(congress: number, limit: number, dedupeDigests: boolean) {
+  function enactedResults(limit: number, dedupeDigests: boolean) {
     return opts.lifecycles
-      .filter((row) => row.congress === congress)
       .filter((row) => row.became_law_date != null)
       .filter(
         (row) => row.law_kind == null || (row.law_kind !== "vetoed" && row.law_kind !== "pocket_vetoed")
@@ -148,7 +147,7 @@ function createLifecycleQueryDb(opts: {
         all: async () => {
           if (isEnacted) {
             return {
-              results: enactedResults(args[0] as number, args[1] as number, digestDeduped),
+              results: enactedResults(args[0] as number, digestDeduped),
             };
           }
           if (isPresented) {
@@ -298,7 +297,7 @@ describe("selectRecentlyEnactedBills", () => {
       ],
     });
 
-    const rows = await selectRecentlyEnactedBills(db, 119, 1);
+    const rows = await selectRecentlyEnactedBills(db, 1);
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -315,8 +314,9 @@ describe("selectRecentlyEnactedBills", () => {
       item: null,
     });
 
-    const all = await selectRecentlyEnactedBills(db, 119, 10);
-    expect(all.map((r) => r.bill_number)).toEqual([50, 100]);
+    const all = await selectRecentlyEnactedBills(db, 10);
+    // An earlier Congress's law still counts, after the newer ones.
+    expect(all.map((r) => `${r.congress}-${r.bill_number}`)).toEqual(["119-50", "119-100", "118-1"]);
     expect(all.every((r) => r.law_kind !== "vetoed")).toBe(true);
     expect(all.every((r) => r.became_law_date != null)).toBe(true);
     expect(all.every((r) => r.item === null)).toBe(true);
@@ -360,7 +360,7 @@ describe("selectRecentlyEnactedBills", () => {
       ],
     });
 
-    const rows = await selectRecentlyEnactedBills(db, 119, 10);
+    const rows = await selectRecentlyEnactedBills(db, 10);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.bill_number).toBe(6644);
   });

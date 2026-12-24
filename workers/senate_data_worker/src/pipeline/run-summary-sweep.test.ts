@@ -362,11 +362,25 @@ describe("runSummarySweep", () => {
       expect(second).toMatchObject({ fromIso: first.fromIso, toIso: first.toIso, offset: 5 });
       // The window is exhausted: the next one starts 3 hours before this one ended.
       expect(mockSetState).toHaveBeenCalledWith(env.DB, "digest_discovery_cursor", {
+        congress: 119,
         fromIso: "2026-09-26T09:20:00.000Z",
         toIso: NOW.toISOString(),
         offset: 0,
       });
     });
+  });
+
+  it("starts discovery over when the stored cursor walked an earlier Congress", async () => {
+    mockGetState.mockImplementation(async (_db, key: string) =>
+      key === "digest_discovery_cursor"
+        ? { congress: 118, fromIso: "2025-01-02T00:00:00.000Z", toIso: "2025-01-02T03:00:00.000Z", offset: 400 }
+        : null
+    );
+    mockFetchUpdated.mockResolvedValue({ bills: [], hasMore: false, pageSize: 0 });
+
+    await runSummarySweep(env, { now: NOW });
+
+    expect(mockFetchUpdated.mock.calls[0]![1]).toMatchObject({ congress: 119, offset: 0, toIso: NOW.toISOString() });
   });
 
   describe("backfill", () => {

@@ -104,8 +104,11 @@ test('root and worker wrangler.toml share deployment metadata', () => {
   assert.equal(root.browserBinding, worker.browserBinding)
   assert.equal(root.previewBrowserBinding, worker.previewBrowserBinding)
   assert.deepEqual(root.crons, worker.crons)
-  assert.equal(root.congress, worker.congress)
-  assert.equal(root.session, worker.session)
+  // The clock decides the Congress (shared/congress-session.mjs); a pin here would freeze the site on it.
+  for (const config of [root, worker]) {
+    assert.equal(config.congress, undefined)
+    assert.equal(config.session, undefined)
+  }
   assert.equal(root.d1Binding, worker.d1Binding)
   assert.equal(root.d1DatabaseName, worker.d1DatabaseName)
   assert.equal(root.d1DatabaseId, worker.d1DatabaseId)

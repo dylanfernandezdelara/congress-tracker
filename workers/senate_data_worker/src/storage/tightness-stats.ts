@@ -69,9 +69,11 @@ function toBillDot(args: {
   };
 }
 
-export function senateWaitingFromFeed(items: FeedItem[]): SenateWaitingBill[] {
+/** Bills of an earlier Congress are left out: they died with it. */
+export function senateWaitingFromFeed(items: FeedItem[], congress: number): SenateWaitingBill[] {
   const waiting: SenateWaitingBill[] = [];
   for (const item of items) {
+    if (item.bill.congress !== congress) continue;
     if (item.process?.current_status !== "in_second_chamber_committee") continue;
     if (!isHouseOriginBillType(item.bill.type)) continue;
     waiting.push({
@@ -172,7 +174,7 @@ export async function buildTightnessStats(
     session,
     house_passage,
     senate: [...senateBills, ...senateNominees],
-    senate_waiting: senateWaitingFromFeed(feed.items),
+    senate_waiting: senateWaitingFromFeed(feed.items, congress),
     as_of: asOf,
   };
 }

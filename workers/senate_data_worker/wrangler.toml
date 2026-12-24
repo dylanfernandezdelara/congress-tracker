@@ -45,8 +45,7 @@ head_sampling_rate = 1
 cpu_ms = 300000
 
 [vars]
-CONGRESS = "119"
-SESSION = "2"
+# No CONGRESS / SESSION: the Worker takes them from the clock (shared/congress-session.mjs).
 # Production custom domains (do not use "*" publicly). Comma-separated allowlist.
 ALLOWED_ORIGIN = "https://trackcongress.org,https://www.trackcongress.org"
 # Zone for edge cache purge after pipeline writes (pair with CACHE_PURGE_TOKEN secret).
@@ -87,8 +86,6 @@ binding = "BROWSER"
 remote = true
 
 [env.preview.vars]
-CONGRESS = "119"
-SESSION = "2"
 ALLOWED_ORIGIN = "*"
 # Do not inherit production zone — preview must never purge trackcongress.org.
 CF_ZONE_ID = ""

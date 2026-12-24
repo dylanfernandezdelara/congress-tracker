@@ -14,6 +14,8 @@ export interface ChamberStats {
   closest_margin: number
   date_range: DateRange
   coverage_days: number
+  /** Newest passage vote in any session (the fields above cover this session only). */
+  latest_passage_vote_date: string | null
 }
 
 export interface PartySeatCount {
@@ -28,6 +30,8 @@ export interface ChamberComposition {
   control_label: string
   /** True when roster counts are partial or local sample data — not a full chamber. */
   is_sample?: boolean
+  /** Set when these seats are an earlier Congress's: the new roster is not published yet. */
+  roster_congress?: number
   /** One normalized party code per member seat (House/Senate roster order). */
   seat_parties?: string[]
   /** Whether each seat in `seat_parties` is on the ballot this cycle. */
@@ -238,6 +242,8 @@ export interface MemberProfileResponse {
   party: string
   state: string
   district: number | null
+  /** Set when the person no longer holds a seat. */
+  former?: boolean
   photo_url: string
   /** Null when the id is not a real bioguide (local seed / LIS placeholder). */
   congress_gov_url: string | null
@@ -249,9 +255,9 @@ export interface MemberProfileResponse {
   cross_vote_count: number
   cross_vote_label: CrossVoteLabel
   recent_cross_votes: MemberProfileRecentCrossVote[]
-  /** Up to 5 most recent primary-sponsored bills in this Congress. */
+  /** Up to 5 most recent primary-sponsored bills, from the newest Congress they sponsored any in. */
   sponsored_bills: MemberProfileSponsoredBill[]
-  /** Total primary-sponsored bills in this Congress (may exceed `sponsored_bills.length`). */
+  /** Total primary-sponsored bills in that Congress (may exceed `sponsored_bills.length`). */
   sponsored_bills_total: number
   member_votes_available: boolean
   as_of: string
@@ -265,6 +271,8 @@ export interface MemberSearchItem {
   party: string
   state: string
   district: number | null
+  /** Set when the person no longer holds a seat. */
+  former?: boolean
 }
 
 export interface MembersSearchResponse {

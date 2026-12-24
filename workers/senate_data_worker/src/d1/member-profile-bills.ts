@@ -99,9 +99,12 @@ export function enrichRecentCrossVotesSql(rollCount: number): string {
 }
 
 export function sponsoredBillsCountSql(): string {
-  return `SELECT COUNT(*) AS total
+  return `SELECT congress, COUNT(*) AS total
        FROM bill_sponsors
-       WHERE bioguide_id = ? AND congress = ? AND is_primary = 1`;
+       WHERE bioguide_id = ? AND is_primary = 1
+       GROUP BY congress
+       ORDER BY congress DESC
+       LIMIT 1`;
 }
 
 export function sponsoredBillsSelectSql(): string {
@@ -186,9 +189,9 @@ type SponsoredBillRow = {
   latest_action_text: string | null;
 };
 
+/** Primary-sponsored bills from the newest Congress in which this member sponsored any. */
 export async function selectSponsoredBillsForMember(
   db: D1Database,
-  congress: number,
   bioguideId: string,
   limit = SPONSORED_BILL_LIMIT
 ): Promise<{ bills: MemberProfileSponsoredBill[]; total: number }> {
@@ -196,17 +199,17 @@ export async function selectSponsoredBillsForMember(
 
   const countRow = await db
     .prepare(sponsoredBillsCountSql())
-    .bind(bioguideId, congress)
-    .first<{ total: number }>();
+    .bind(bioguideId)
+    .first<{ congress: number; total: number }>();
   const total = Number(countRow?.total ?? 0);
 
-  if (total === 0 || limit <= 0) {
+  if (!countRow || total === 0 || limit <= 0) {
     return { bills: [], total };
   }
 
   const { results } = await db
     .prepare(sponsoredBillsSelectSql())
-    .bind(bioguideId, congress, limit)
+    .bind(bioguideId, countRow.congress, limit)
     .all<SponsoredBillRow>();
 
   const bills = (results ?? []).map((row) => ({

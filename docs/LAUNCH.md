@@ -57,12 +57,8 @@ Nothing else matters until these are green. `/health` must report `ok` for seven
   - **115 rewrites parked with "claude-sonnet-5-5 is not a valid model ID"**, dated 2026-12-18 to 12-22. The worker sends `anthropic/claude-sonnet-5.5`, which OpenRouter still lists and which wrote 20 summaries a day until 2026-12-12, so the cause is not yet known. Re-test with one bill once credits exist; parked jobs need un-parking afterwards (a production write).
   - Before launch: an alert when the summary queue stalls, and a low-credit warning. `/health` showed this for eight days and nobody was told.
 - [ ] **P0-2 Senate votes come from a stale cache.** senate.gov returns 403 to the Worker and the Browser Rendering fallback is failing too. Cache was 65 hours old on 2026-12-14 and expires at 168. Short term: `npm run refresh:senate-menu`. Before launch: a fetch path that does not need a person. Owner: Claude.
-- [ ] **P0-3 Congress rollover.** `CONGRESS = "119"` and `SESSION = "2"` are fixed in `wrangler.toml`; the 120th Congress starts 2027-01-03. The site has never been through a rollover. First pass (2026-12-18):
-  - **Safe:** stored rows and share links carry their own Congress (`/?bill=119-hr-1`), nothing in `web/` hardcodes 119, and the feed is selected by date, so 119th items stay in the feed until they age out.
-  - **Breaks on the switch:** the one config pair drives about 30 ingest files and 80 queries. Everything scoped to "this Congress and session" goes empty at once: member profiles and their stats, session stats, closest votes, cross-party voters, chamber composition, recent laws.
-  - **Stops updating:** 119th bills are no longer refreshed after the switch, but the President can still sign them into January.
-  - **Roster:** members who left stay in the table and new members arrive; profiles for departed members need a decision.
-  - **Next:** decide between a short overlap (keep refreshing the 119th for two weeks while ingesting the 120th) and a hard switch with "last Congress" fallbacks on the empty panels. Owner: Claude.
+- [ ] **P0-3 Congress rollover.** Built 2026-12-24; **must be merged and deployed before 2027-01-03 17:00 UTC**, then nobody has to touch it. The Worker takes the Congress from the clock (`shared/congress-session.mjs`; no `CONGRESS` / `SESSION` in `wrangler.toml`), keeps ingesting the 119th for 45 days next to the 120th, and shows last session's numbers, labelled, until the 120th has its own. What to look at on Jan 3–6: [`MONITORING.md`](MONITORING.md#new-congress-january-36-2027).
+
 ## Must ship
 
 ### Merge what is already written
@@ -132,7 +128,7 @@ Nothing else matters until these are green. `/health` must report `ok` for seven
 |---|---|
 | Dec 14–20 | P0-1, P0-2. Merge M1. P0-3 investigation. T1. A1 and $1 as soon as the key and link exist. S2 design directions for Dylan. |
 | Dec 21–27 | S1, F1, F2, E1. S2 build. H1 transcript and draft page. |
-| Dec 28–Jan 3 | F3, S3, H1 finished, B1, B3, E2. Rollover switch on Jan 3 (P0-3). |
+| Dec 28–Jan 3 | F3, S3, H1 finished, B1, B3, E2. P0-3 merged by Jan 2; it switches itself on Jan 3. |
 | Jan 4–10 | S4, B2 on real phones. Seven green days on `/health`. Announce. |
 
 ## Risks

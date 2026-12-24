@@ -41,6 +41,25 @@ export type MemberCrossVoteListRow = {
   margin: number;
 };
 
+/** Newest session in which this chamber (or this member) has recorded votes; null when there are none. */
+export async function latestSessionWithVotes(
+  db: D1Database,
+  by: { chamber: string } | { bioguideId: string }
+): Promise<{ congress: number; session: number } | null> {
+  await ensureSchema(db);
+  const [table, column, value] =
+    "chamber" in by
+      ? ["member_cross_votes", "chamber", by.chamber]
+      : ["member_session_stats", "bioguide_id", by.bioguideId];
+  return db
+    .prepare(
+      `SELECT congress, session FROM ${table} WHERE ${column} = ?
+       ORDER BY congress DESC, session DESC LIMIT 1`
+    )
+    .bind(value)
+    .first<{ congress: number; session: number }>();
+}
+
 /** Cross-party votes for one chamber/session (newest first). Far smaller than member_votes. */
 export async function selectMemberCrossVotesForChamber(
   db: D1Database,
