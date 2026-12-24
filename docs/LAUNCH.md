@@ -11,6 +11,7 @@ Started 2026-10-17. Rewritten 2026-12-14 after the midterms passed and the list 
 - Proposed target: **announce the week of Monday 2027-01-04**, with the opening of the 120th Congress (2027-01-03) as the hook. *Awaiting Dylan's decision (D1).*
 - Dylan set the product direction on 2026-12-14 (below). It adds sharing overlays, following, hearings, donations and analytics, so the list was re-cut the same day.
 - 2026-12-23: site audit (#247) merged and live; #246 closed; #233 rebased and waiting on the Stripe link. Dylan gave Claude standing permission to merge.
+- 2026-12-24: Milestone 2, the simple launch page, is built as four stacked PRs, not merged: search (#278), committee schedule (#279), follow people and topics (#280), and one column without the old panels (the PR on top of #280). It covers the feed half of F2 (following filters the feed; it does not yet show how followed members voted).
 - `/health` now reports `placeholder_summary_count` (11 on 2026-12-23).
 
 ## How this runs

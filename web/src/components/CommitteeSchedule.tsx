@@ -181,7 +181,7 @@ export function CommitteeSchedule({ enabled, onOpenBill }: { enabled: boolean; o
 
   return (
     <section id="schedule" className="schedule" aria-labelledby="schedule-heading" aria-busy={isLoading || undefined}>
-      <h2 id="schedule-heading" className="schedule-heading">
+      <h2 id="schedule-heading" className="section-heading">
         Committee schedule
       </h2>
       <p className="schedule-note">

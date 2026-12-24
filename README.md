@@ -5,12 +5,12 @@ Cloudflare-native app behind [trackcongress.org](https://trackcongress.org): **r
 ## Developer quick start
 
 Local D1 starts empty. **Run `npm run seed` before (or right after) starting the
-dev servers** so the feed and House/Senate left rail have sample data — no API
+dev servers** so the feed and committee schedule have sample data — no API
 keys required.
 
 ```bash
 npm run setup        # install deps + Playwright, scaffold .dev.vars
-npm run seed         # required for local UI data (feed + left-rail spotlights)
+npm run seed         # required for local UI data (feed, members, committee schedule)
 npm run verify:local # optional preflight check
 ```
 
@@ -21,9 +21,8 @@ npm run dev:worker   # http://127.0.0.1:8787
 npm run dev:web      # http://127.0.0.1:5173
 ```
 
-Then open `http://127.0.0.1:5173` — seeded sample bills and member spotlights
-appear immediately. Re-run `npm run seed` anytime the left rail goes empty
-(e.g. after a local `members-roster` sync).
+Then open `http://127.0.0.1:5173` — seeded sample bills and committee
+meetings appear immediately.
 
 To pull **real** data instead of the sample, add `CONGRESS_API_KEY` and
 `OPENROUTER_API_KEY` to `workers/senate_data_worker/.dev.vars`, then run live
@@ -42,7 +41,7 @@ Cloudflare Worker (API + bundled React app, one origin)
   cron 0 10 * * *   -> ingest passage votes, introductions, laws, confirmations, member votes
   cron 20 * * * *   -> executive posts
   cron 35 * * * *   -> summary sweep: write plain-language summaries from bill text (OpenRouter)
-  GET /feed/latest.json, /stats/*, /og/*  -> feed, sidebars, share cards
+  GET /feed/latest.json, /stats/*, /og/*  -> feed, stats, share cards
   GET /health                              -> liveness + ingest freshness
         |
         v
@@ -109,7 +108,7 @@ Public, read-only:
 - `GET /debug/ingest.json` — detailed ingest monitor payload (same status logic as `/health`; error text is sanitized)
 - `GET /feed/latest.json` — paginated recent bills with passage votes and summaries
   (`{ items, total, limit, offset, has_more }`; `limit` 1–50, `offset`, plus optional filters)
-- `GET /stats/*.json` — sidebar data (members, recent laws, confirmations, tightness, defectors)
+- `GET /stats/*.json` — stats (members, recent laws, confirmations, tightness, defectors)
 - `GET /og/bill/:bill.png` — 1200×630 share card
 
 Admin (`Authorization: Bearer <PIPELINE_ADMIN_TOKEN>` in production): `POST /__pipeline/run/*`

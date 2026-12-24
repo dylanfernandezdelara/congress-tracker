@@ -1,7 +1,6 @@
 import { memo, useId } from 'react'
 
 import type { FeedItem } from '../api/types'
-import { CURRENT_PRESIDENT } from '../constants/president'
 import { feedRowKey } from '../utils/billDeepLink'
 import { formatBillDate } from '../utils/billLabels'
 import { getFeedRowDisplayDate } from '../utils/feedRowLabels'
@@ -11,11 +10,6 @@ import { ExpandChevron } from './ExpandChevron'
 import { FeedRowDate } from './FeedRowDate'
 import { Collapsible, CollapsibleContent } from './dfdl/collapsible'
 import { FeedRowDetail } from './FeedRowDetail'
-import { FeedRowExecutiveQuote } from './FeedRowExecutiveQuote'
-
-const PRESIDENT_NAME_PARTS = CURRENT_PRESIDENT.name.trim().split(/\s+/)
-const PRESIDENT_LAST_NAME =
-  PRESIDENT_NAME_PARTS[PRESIDENT_NAME_PARTS.length - 1] ?? CURRENT_PRESIDENT.name
 
 type FeedRowProps = {
   item: FeedItem
@@ -35,7 +29,6 @@ export const FeedRow = memo(function FeedRow({
   const topic = billHeadline(item)
   const status = getFeedRowStatus(item)
   const displayDate = getFeedRowDisplayDate(item)
-  const executiveSignal = item.executive_signals?.[0]
 
   const rowKey = feedRowKey(item)
 
@@ -57,13 +50,7 @@ export const FeedRow = memo(function FeedRow({
           <FeedRowDate
             dateTime={displayDate.iso}
             primary={formatBillDate(displayDate.iso)}
-            secondary={
-              displayDate.kind === 'signal'
-                ? `${PRESIDENT_LAST_NAME} post`
-                : displayDate.kind === 'intro' && status.kind !== 'introduced'
-                  ? 'Introduced'
-                  : undefined
-            }
+            secondary={displayDate.kind === 'intro' && status.kind !== 'introduced' ? 'Introduced' : undefined}
           />
 
           <div className="feed-row-main">
@@ -88,17 +75,6 @@ export const FeedRow = memo(function FeedRow({
             {!isExpanded ? <BillSummaryLead id={summaryId} item={item} /> : null}
           </div>
         </button>
-
-        {executiveSignal && !isExpanded ? (
-          <div className="feed-row-executive-quote-wrap">
-            <FeedRowExecutiveQuote
-              signal={executiveSignal}
-              bill={item.bill}
-              billHeadline={item.digest?.headline ?? null}
-              relatedBills={item.related_executive_bills}
-            />
-          </div>
-        ) : null}
 
         {/* Details mount only while open or closing, and the height animates so the rows below slide. */}
         <Collapsible open={isExpanded}>

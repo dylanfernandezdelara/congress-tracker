@@ -9,58 +9,6 @@ import {
 } from './feedRowLabels'
 
 describe('getFeedRowDisplayDate', () => {
-  it('uses latest_activity_date for executive-linked bills with old passage votes', () => {
-    const item = makeFeedItem({
-      latest_passage_date: '2026-04-10',
-      latest_activity_date: '2026-06-24',
-      executive_signals: [
-        {
-          post_id: 'post-1',
-          posted_at: '2026-06-24T14:26:00.000Z',
-          summary: 'Executive post',
-          quote: 'Quote text',
-          source_url: 'https://example.com/post',
-          informal: false,
-        },
-      ],
-      passage_votes: [
-        {
-          chamber: 'House',
-          congress: 119,
-          session: 2,
-          roll_number: 1,
-          question: 'On Passage of the Bill',
-          result: 'Passed',
-          yeas: 220,
-          nays: 210,
-          date: '2026-04-10',
-        },
-      ],
-    })
-
-    expect(getFeedRowDisplayDate(item)).toEqual({ iso: '2026-06-24', kind: 'signal' })
-  })
-
-  it('handles null latest_passage_date for executive-only bills', () => {
-    const item = makeFeedItem({
-      latest_passage_date: null,
-      latest_activity_date: '2026-06-24T14:26:00.000Z',
-      passage_votes: [],
-      executive_signals: [
-        {
-          post_id: 'post-1',
-          posted_at: '2026-06-24T14:26:00.000Z',
-          summary: 'Executive post',
-          quote: 'Quote text',
-          source_url: 'https://example.com/post',
-          informal: false,
-        },
-      ],
-    })
-
-    expect(getFeedRowDisplayDate(item)).toEqual({ iso: '2026-06-24', kind: 'signal' })
-  })
-
   it('uses introduced_date as an intro activity date', () => {
     const item = makeFeedItem({
       latest_passage_date: null,
@@ -152,16 +100,6 @@ describe('getFeedRowView', () => {
         latest_action_text: 'Introduced in House',
         derived: { status: null, day_of_ten: null, deadline_date: null, becomes_law_on: null },
       },
-      executive_signals: [
-        {
-          post_id: 'post-1',
-          posted_at: '2026-06-24T14:26:00.000Z',
-          summary: 'Executive post',
-          quote: 'Quote text',
-          source_url: 'https://example.com/post',
-          informal: false,
-        },
-      ],
     })
 
     expect(getFeedRowView(item).meta.kind).toBe('none')

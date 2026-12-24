@@ -103,7 +103,6 @@ async function auditHomePage(page) {
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
     const heading = document.querySelector('h1')
-    const membersSidebar = document.querySelector('[aria-label="Members in Congress"]')
     const feedRow = document.querySelector('#feed-top .feed-row')
     const topic = document.querySelector('#feed-top [data-feed-topic]')
     const policyArea = document.querySelector('#feed-top [data-feed-policy-area]')
@@ -127,124 +126,37 @@ async function auditHomePage(page) {
     if (heading && heading.textContent?.trim() !== 'Track Congress') {
       issues.push('page heading should read Track Congress')
     }
-    // Below the desktop rail breakpoint, Home stacks former rail content under the feed
-    // (.home-mobile-rails). Desktop keeps sticky .home-rail columns instead.
-    const collectTightnessBars = (root, prefix) => {
-      if (!root) return
-      if (root.querySelector('.tightness-scale-label') || /50%\s*yea/.test(root.textContent || '')) {
-        issues.push(`${prefix} 50%–100% scale chrome still present`)
+    // One column, in this order, at every width; both header links must land on their section.
+    const search = document.querySelector('input[type="search"]')
+    const votes = document.querySelector('#votes')
+    const schedule = document.querySelector('#schedule')
+    if (!search) issues.push('search box missing')
+    if (!votes) issues.push('votes section missing')
+    if (!schedule) issues.push('committee schedule missing')
+    if (search && votes && schedule) {
+      const tops = [search, votes, schedule].map((el) => el.getBoundingClientRect())
+      if (!(tops[0].top < tops[1].top && tops[1].bottom <= tops[2].top)) {
+        issues.push('search, votes and schedule are not stacked in order')
       }
-      for (const row of root.querySelectorAll('[data-tightness-row]')) {
-        const rowName = row.getAttribute('data-tightness-row') || 'row'
-        const list = row.querySelector('.tightness-bars')
-        if (!list) {
-          issues.push(`${prefix} ${rowName} tightness bars missing`)
-          continue
+      if (tops.some((rect) => Math.abs(rect.left + rect.width / 2 - (tops[1].left + tops[1].width / 2)) > 24)) {
+        issues.push('page is not one column')
+      }
+      collectHorizontalClipping(tops[2], 'committee schedule')
+    }
+    if (!schedule?.textContent?.includes('Hearing on farm loans')) issues.push('meeting missing from the schedule')
+    for (const target of ['#votes', '#schedule']) {
+      const link = document.querySelector(`.site-header a[href="${target}"]`)
+      if (!link) issues.push(`header link to ${target} missing`)
+      else {
+        const rect = link.getBoundingClientRect()
+        collectFullClipping(rect, `header link to ${target}`)
+        if (heading && rect.left < heading.getBoundingClientRect().right + 4) {
+          issues.push(`header link to ${target} overlaps the site name`)
         }
-        const buttons = [...row.querySelectorAll('.tightness-bar-row')]
-        const limit = rowName === 'house' ? 4 : 3 // HOUSE_CLOSEST_LIMIT / SENATE_CLOSEST_LIMIT
-        if (buttons.length > limit) {
-          issues.push(`${prefix} ${rowName} tightness bars exceed ${limit}`)
-        }
-        if (buttons.length === 0 && !row.querySelector('.tightness-empty')) {
-          issues.push(`${prefix} ${rowName} tightness bars empty without a fallback`)
-        }
-        for (const button of buttons) {
-          const title = button.querySelector('.tightness-bar-title')
-          const meta = button.querySelector('.tightness-bar-meta')
-          const track = button.querySelector('.tightness-bar-track')
-          const fill = button.querySelector('.tightness-bar-fill')
-          const text = `${title?.textContent ?? ''} ${meta?.textContent ?? ''}`
-          if (!title?.textContent?.trim() || !meta?.textContent?.trim()) {
-            issues.push(`${prefix} ${rowName} tightness bar label missing`)
-          }
-          if (text.includes('421–1') || text.includes('421-1')) {
-            issues.push(`${prefix} steamroll 421–1 appeared in tightness bars`)
-          }
-          if (!track || !fill) {
-            issues.push(`${prefix} ${rowName} tightness bar track missing`)
-            continue
-          }
-          const buttonRect = button.getBoundingClientRect()
-          const trackRect = track.getBoundingClientRect()
-          const fillRect = fill.getBoundingClientRect()
-          collectHorizontalClipping(buttonRect, `${prefix} ${rowName} tightness bar`)
-          if (buttonRect.height < 27) {
-            issues.push(`${prefix} ${rowName} tightness bar tap target is shorter than 28px`)
-          }
-          if (fillRect.height < 6 || fillRect.height > 10) {
-            issues.push(`${prefix} ${rowName} tightness bar is not 8px tall`)
-          }
-          if (Math.abs(fillRect.left - trackRect.left) > 1) {
-            issues.push(`${prefix} ${rowName} tightness bar is x-shifted`)
-          }
-          if (fillRect.width > trackRect.width + 1) {
-            issues.push(`${prefix} ${rowName} tightness bar escaped the track`)
-          }
-        }
+        if (rect.height < 44) issues.push(`header link to ${target} is shorter than 44px`)
       }
     }
-
-    if (viewportWidth < 1024) {
-      const mobileRails = document.querySelector('.home-mobile-rails')
-      if (!mobileRails) {
-        issues.push('mobile rail stack missing on feed page below desktop breakpoint')
-      } else {
-        const railsRect = mobileRails.getBoundingClientRect()
-        if (railsRect.width <= 0 || railsRect.height <= 0) {
-          issues.push('mobile rail stack not laid out on feed page below desktop breakpoint')
-        }
-      }
-      if (!membersSidebar) {
-        issues.push('members section missing on feed page below desktop breakpoint')
-      }
-      if (document.querySelector('.home-rail--left, .home-rail--right')) {
-        issues.push('desktop rails mounted on feed page below desktop breakpoint')
-      }
-      if (document.querySelector('.home-rail--right')) {
-        issues.push('right rail mounted on mobile')
-      }
-      const tightnessMobile = document.querySelector('.home-tightness-mobile')
-      if (!tightnessMobile) {
-        issues.push('mobile tightness stack missing under the timeline')
-      } else {
-        collectHorizontalClipping(tightnessMobile.getBoundingClientRect(), 'mobile vote tightness')
-        const houseRow = tightnessMobile.querySelector('[data-tightness-row="house"]')
-        const senateRow = tightnessMobile.querySelector('[data-tightness-row="senate"]')
-        if (!houseRow) issues.push('House tightness row missing on mobile')
-        if (!senateRow) issues.push('Senate tightness row missing on mobile')
-        if (houseRow) collectHorizontalClipping(houseRow.getBoundingClientRect(), 'House tightness row')
-        if (senateRow) collectHorizontalClipping(senateRow.getBoundingClientRect(), 'Senate tightness row')
-        collectTightnessBars(tightnessMobile, 'mobile')
-      }
-      const senateWaiting = document.querySelector(
-        '.home-feed-secondary [aria-label="House-passed, sitting in the Senate"]',
-      )
-      if (!senateWaiting) {
-        issues.push('Senate-waiting list missing in the mobile secondary stack')
-      } else {
-        collectHorizontalClipping(senateWaiting.getBoundingClientRect(), 'Senate-waiting list')
-      }
-    } else {
-      if (!membersSidebar) {
-        issues.push('members section missing on feed page at desktop breakpoint')
-      }
-      if (!document.querySelector('.home-rail--right')) {
-        issues.push('desktop right rail missing')
-      }
-      const tightnessRail = document.querySelector('.home-rail--right [aria-label="Vote tightness"]')
-      if (!tightnessRail) {
-        issues.push('vote tightness missing on desktop right rail')
-      } else {
-        const houseRow = tightnessRail.querySelector('[data-tightness-row="house"]')
-        const senateRow = tightnessRail.querySelector('[data-tightness-row="senate"]')
-        if (!houseRow) issues.push('House tightness row missing on desktop')
-        if (!senateRow) issues.push('Senate tightness row missing on desktop')
-        if (houseRow) collectHorizontalClipping(houseRow.getBoundingClientRect(), 'House tightness row')
-        if (senateRow) collectHorizontalClipping(senateRow.getBoundingClientRect(), 'Senate tightness row')
-        collectTightnessBars(tightnessRail, 'desktop')
-      }
-    }
+    if (document.documentElement.scrollWidth > viewportWidth) issues.push('page scrolls sideways')
     if (!feedRow) issues.push('feed row missing')
 
     if (heading) collectFullClipping(heading.getBoundingClientRect(), 'page heading')
@@ -325,319 +237,27 @@ async function auditHomePage(page) {
   })
 }
 
-const MOCK_SESSION_STATS = {
-  congress: 119,
-  session: 2,
-  as_of: '2026-06-14T00:00:00.000Z',
-  house: {
-    passage_vote_count: 2,
-    unique_bills_passed: 2,
-    avg_margin: 12,
-    closest_margin: 5,
-    date_range: { first: '2026-06-01', last: '2026-06-05' },
-    coverage_days: 5,
-  },
-  senate: {
-    passage_vote_count: 1,
-    unique_bills_passed: 1,
-    avg_margin: 5,
-    closest_margin: 5,
-    date_range: { first: '2026-06-05', last: '2026-06-05' },
-    coverage_days: 1,
-  },
-  composition: {
-    house: {
-      seats: [
-        { party: 'R', seats: 220 },
-        { party: 'D', seats: 215 },
-      ],
-      total: 435,
-      majority_party: 'R',
-      control_label: 'Republican control',
-      seats_up_for_election: 435,
-      election_year: 2026,
-    },
-    senate: {
-      seats: [
-        { party: 'R', seats: 53 },
-        { party: 'D', seats: 47 },
-      ],
-      total: 100,
-      majority_party: 'R',
-      control_label: 'Republican control',
-      seats_up_for_election: 33,
-      election_year: 2026,
-    },
-  },
-}
-
-function extraTightnessDots(base, percents, rollStart) {
-  return percents.map((yea_pct, index) => {
-    const total = 420
-    const yeas = Math.round(yea_pct * total)
-    return {
-      ...base,
-      roll_number: rollStart + index,
-      bill_number: (base.bill_number ?? 100) + index + 1,
-      yeas,
-      nays: total - yeas,
-      yea_pct,
-      cohesion: yea_pct > 0.9 ? 'bipartisan' : 'party-line',
-      headline: `${base.chamber} sample roll ${rollStart + index}`,
-    }
-  })
-}
-
-const MOCK_TIGHTNESS_HOUSE_KNIFE = {
-  kind: 'bill',
-  chamber: 'House',
-  congress: 119,
-  session: 2,
-  roll_number: 9010,
-  vote_date: '2026-06-05',
-  yeas: 210,
-  nays: 208,
-  result: 'Passed',
-  yea_pct: 210 / 418,
-  cohesion: 'party-line',
-  party_splits: [
-    { party: 'R', yeas: 207, nays: 5, party_line: 'yea' },
-    { party: 'D', yeas: 2, nays: 203, party_line: 'nay' },
-  ],
-  member_votes_available: true,
-  bill_type: 'HR',
-  bill_number: 88,
-  headline: 'House passes a knife-edge resolution',
-  nominee_name: null,
-  position_title: null,
-}
-
-const MOCK_TIGHTNESS = {
-  congress: 119,
-  session: 2,
-  as_of: '2026-06-14T00:00:00.000Z',
-  house_passage: [
-    MOCK_TIGHTNESS_HOUSE_KNIFE,
+const MOCK_SCHEDULE = {
+  upcoming: [
     {
-      ...MOCK_TIGHTNESS_HOUSE_KNIFE,
-      roll_number: 9013,
-      bill_number: 99,
-      yeas: 212,
-      nays: 206,
-      result: 'Failed',
-      yea_pct: 212 / 418,
-      vote_date: '2026-06-03',
-      headline: 'House fails a close spending rule',
-    },
-    {
-      kind: 'bill',
+      id: '1',
+      congress: 119,
       chamber: 'House',
-      congress: 119,
-      session: 2,
-      roll_number: 9012,
-      vote_date: '2026-06-04',
-      yeas: 421,
-      nays: 1,
-      result: 'Passed',
-      yea_pct: 421 / 422,
-      cohesion: 'bipartisan',
-      party_splits: [
-        { party: 'R', yeas: 218, nays: 0, party_line: 'yea' },
-        { party: 'D', yeas: 203, nays: 1, party_line: 'yea' },
-      ],
-      member_votes_available: true,
-      bill_type: 'HR',
-      bill_number: 33,
-      headline: 'House-passed contracting bill waiting in the Senate',
-      nominee_name: null,
-      position_title: null,
-    },
-    ...extraTightnessDots(
-      MOCK_TIGHTNESS_HOUSE_KNIFE,
-      [0.5023, 0.5024, 0.5035, 0.5047, 0.5071, 0.5072, 0.5176, 0.5203, 0.5277, 0.534, 0.5395, 0.5524],
-      9100,
-    ),
-    ...extraTightnessDots(MOCK_TIGHTNESS_HOUSE_KNIFE, [0.9742, 0.9792, 0.985, 0.9952, 0.9976], 9200),
-  ],
-  senate: [
-    {
-      kind: 'nominee',
-      chamber: 'Senate',
-      congress: 119,
-      session: 2,
-      roll_number: 9101,
-      vote_date: '2026-06-12',
-      yeas: 58,
-      nays: 40,
-      result: 'Confirmed',
-      yea_pct: 58 / 98,
-      cohesion: 'party-line',
-      party_splits: [
-        { party: 'R', yeas: 53, nays: 0, party_line: 'yea' },
-        { party: 'D', yeas: 5, nays: 40, party_line: 'nay' },
-      ],
-      member_votes_available: true,
-      bill_type: null,
-      bill_number: null,
-      headline: 'Jane Doe confirmed as Energy Secretary',
-      nominee_name: 'Jane Doe',
-      position_title: 'Secretary of Energy',
-    },
-    {
-      kind: 'bill',
-      chamber: 'Senate',
-      congress: 119,
-      session: 2,
-      roll_number: 9002,
-      vote_date: '2026-06-05',
-      yeas: 68,
-      nays: 32,
-      result: 'Passed',
-      yea_pct: 68 / 100,
-      cohesion: 'bipartisan',
-      party_splits: [
-        { party: 'R', yeas: 40, nays: 10, party_line: 'yea' },
-        { party: 'D', yeas: 28, nays: 22, party_line: 'yea' },
-      ],
-      member_votes_available: true,
-      bill_type: 'S',
-      bill_number: 2,
-      headline: 'Plain headline for readers',
-      nominee_name: null,
-      position_title: null,
-    },
-    ...extraTightnessDots(
-      {
-        kind: 'nominee',
-        chamber: 'Senate',
-        congress: 119,
-        session: 2,
-        roll_number: 9300,
-        vote_date: '2026-06-12',
-        yeas: 51,
-        nays: 49,
-        result: 'Confirmed',
-        yea_pct: 0.51,
-        cohesion: 'party-line',
-        party_splits: [
-          { party: 'R', yeas: 53, nays: 0, party_line: 'yea' },
-          { party: 'D', yeas: 5, nays: 40, party_line: 'nay' },
-        ],
-        member_votes_available: true,
-        bill_type: null,
-        bill_number: null,
-        headline: 'Senate sample confirmation',
-        nominee_name: 'Sample Nominee',
-        position_title: 'Sample post',
-      },
-      [0.5051, 0.5053, 0.5102, 0.5155, 0.5158, 0.5204, 0.5269, 0.5368],
-      9300,
-    ),
-  ],
-  senate_waiting: [
-    {
-      congress: 119,
-      bill_type: 'HR',
-      bill_number: 33,
-      headline: 'House-passed contracting bill waiting in the Senate',
-      title: 'Federal Contracting Sunshine Act',
-      senate_committee: 'Health, Education, Labor, and Pensions Committee',
-      current_label: 'In Health, Education, Labor, and Pensions Committee · waiting for the committee to act',
-      house_passage_date: '2026-06-04',
-      text_grew: false,
+      day: '2099-06-09',
+      starts_at: '2099-06-09T14:00:00Z',
+      type: 'Hearing',
+      status: 'scheduled',
+      title: 'Hearing on farm loans',
+      committees: ['House Agriculture Committee'],
+      location: 'Longworth House Office Building 1300',
+      bills: [{ congress: 119, type: 'S', number: 2, headline: 'Plain headline from the schedule' }],
+      bill_count: 1,
+      url: 'https://www.congress.gov/',
     },
   ],
-}
-
-const MOCK_DEFECTORS = {
-  chamber: 'House',
-  congress: 119,
-  session: 2,
-  defectors: [],
-  as_of: '2026-06-14T00:00:00.000Z',
-}
-
-const MOCK_PORTFOLIOS = {
-  chamber: 'House',
-  congress: 119,
-  session: 2,
-  gainers: [],
-  losers: [],
-  disclaimer: 'Estimates from public disclosures.',
-  as_of: '2026-06-14T00:00:00.000Z',
-}
-
-const MOCK_RECENT_CONFIRMATIONS = {
-  congress: 119,
-  session: 2,
-  as_of: '2026-06-14T00:00:00.000Z',
-  confirmations: [
-    {
-      chamber: 'Senate',
-      congress: 119,
-      session: 2,
-      roll_number: 165,
-      citation: 'PN100',
-      nomination_number: 100,
-      part_number: 0,
-      nominee_names: [{ display_name: 'Jane Doe', state: 'CA' }],
-      position_title: 'Secretary of Energy',
-      organization: 'Department of Energy',
-      description: 'Jane Doe, of California, to be Secretary of Energy.',
-      question: 'On the Nomination',
-      result: 'Confirmed',
-      yeas: 58,
-      nays: 40,
-      vote_date: '2026-06-12',
-      headline: 'Jane Doe confirmed as Energy Secretary',
-      what_was_confirmed: 'The Senate confirmed Jane Doe as Secretary of Energy.',
-      background: 'Jane Doe of California was nominated to lead the Department of Energy.',
-      key_points: ['Cabinet-level confirmation'],
-      congress_gov_url: 'https://www.congress.gov/nomination/119th-congress/100',
-    },
-  ],
-}
-
-const MOCK_RECENT_LAWS = {
-  congress: 119,
-  session: 2,
-  as_of: '2026-06-14T00:00:00.000Z',
-  laws: [
-    {
-      congress: 119,
-      bill_type: 'HR',
-      bill_number: 1,
-      title: 'Lower Energy Costs Act',
-      policy_area: 'Energy',
-      headline: 'Energy permitting package becomes law',
-      became_law_date: '2026-06-12',
-      law_kind: 'signed',
-      public_law: '119-1',
-      signed_date: '2026-06-12',
-      presented_date: '2026-06-08',
-      latest_action_date: '2026-06-12',
-      latest_action_text: 'Became Public Law No: 119-1.',
-      latest_passage_vote_date: '2026-06-05',
-      item: MOCK_FEED.items[0] ?? null,
-    },
-    {
-      congress: 119,
-      bill_type: 'S',
-      bill_number: 47,
-      title: 'Public Lands Protection Act',
-      policy_area: 'Public Lands and Natural Resources',
-      headline: 'Public lands bill becomes law without signature',
-      became_law_date: '2026-06-10',
-      law_kind: 'law_unsigned',
-      public_law: '119-2',
-      signed_date: null,
-      presented_date: '2026-05-28',
-      latest_action_date: '2026-06-10',
-      latest_action_text: 'Became Public Law No: 119-2 without signature.',
-      latest_passage_vote_date: '2026-05-20',
-      item: MOCK_FEED.items[0] ?? null,
-    },
-  ],
+  past: [],
+  has_more_past: false,
+  checked_at: '2026-06-14T00:00:00.000Z',
 }
 
 async function installApiMocks(page) {
@@ -649,51 +269,11 @@ async function installApiMocks(page) {
     })
   })
 
-  await page.route('**/stats/session.json', async (route) => {
+  await page.route('**/schedule/meetings.json**', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(MOCK_SESSION_STATS),
-    })
-  })
-
-  await page.route('**/stats/recent-laws.json**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_RECENT_LAWS),
-    })
-  })
-
-  await page.route('**/stats/recent-confirmations.json**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_RECENT_CONFIRMATIONS),
-    })
-  })
-
-  await page.route('**/stats/tightness.json', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_TIGHTNESS),
-    })
-  })
-
-  await page.route('**/stats/defectors.json**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_DEFECTORS),
-    })
-  })
-
-  await page.route('**/stats/portfolios.json**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_PORTFOLIOS),
+      body: JSON.stringify(MOCK_SCHEDULE),
     })
   })
 
@@ -734,6 +314,7 @@ async function main() {
         // Home
         await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
         await page.getByText('Plain headline for readers').waitFor({ timeout: 10_000 })
+        await page.getByText('Hearing on farm loans').waitFor({ timeout: 10_000 })
         await page.locator('#feed-top').scrollIntoViewIfNeeded()
 
         const homeAudit = await auditHomePage(page)

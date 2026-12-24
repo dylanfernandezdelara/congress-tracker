@@ -9,12 +9,12 @@ behave the same way so you can move between the two without surprises.
 
 ```bash
 npm run setup        # install all deps + Playwright + scaffold .dev.vars + placeholder web/dist
-npm run seed         # required: fill local D1 with sample feed + left-rail data
+npm run seed         # required: fill local D1 with sample feed, members and meetings
 npm run verify:local # preflight check that everything is wired up
 ```
 
-Local D1 starts empty — **without `npm run seed`**, the feed and House/Senate
-left rail have nothing to show. Then, in two terminals:
+Local D1 starts empty — **without `npm run seed`**, the feed and committee
+schedule have nothing to show. Then, in two terminals:
 
 ```bash
 npm run dev:worker   # http://127.0.0.1:8787  (API + ingestion)
@@ -67,8 +67,7 @@ npm run seed
 ```
 
 This writes clearly-labeled `(local sample)` bills, passage votes, plain-English
-digests, and **left-rail House/Senate member spotlights** (defectors +
-portfolios) into the **local** D1 store
+digests, sample members and committee meetings into the **local** D1 store
 (`workers/senate_data_worker/.wrangler/state`, via `wrangler d1 execute --local`).
 `npm run seed` restores sample-only **local** D1 (wipes locally ingested live
 votes); it never copies production or preview D1. `SEED_PERSIST_TO` is for the
@@ -78,8 +77,7 @@ dates are generated relative to today so they always fall inside the feed's
 
 `npm run seed` also clears any previously synced **real** member roster from
 local D1. That matters because a full real roster hides `LOCAL:*` sample
-spotlights in `/stats/defectors.json` and `/stats/portfolios.json` — the APIs
-the left rail uses. Prefer seed for UI work; use real ingestion only when you
+members in `/stats/defectors.json` and `/stats/portfolios.json`. Prefer seed for UI work; use real ingestion only when you
 need live Congress data.
 
 ### 2. Real ingestion (needs API keys)
@@ -111,7 +109,7 @@ Then, with the worker running:
 curl -fsS -X POST http://127.0.0.1:8787/__pipeline/run/feed
 curl -fsS -X POST http://127.0.0.1:8787/__pipeline/run/members-roster
 curl -fsS -X POST http://127.0.0.1:8787/__pipeline/run/member-votes
-# Full-session left-rail spotlights also need (admin):
+# Full-session member stats also need (admin):
 # curl -fsS -X POST http://127.0.0.1:8787/__pipeline/run/session-backfill
 # then re-run member-votes
 ```
@@ -122,8 +120,8 @@ public XML endpoint (no key); House votes and CRS summaries need
 
 **UI note:** `members-roster` / `member-votes` replace sample members with a real
 roster. Until real `member_cross_votes` exist (after session backfill + member
-votes), the left House/Senate rail will look empty. Re-run `npm run seed` to
-restore offline sample spotlights for UI work.
+votes), member profiles show few votes. Re-run `npm run seed` to restore the
+offline sample for UI work.
 
 ## Local architecture notes
 

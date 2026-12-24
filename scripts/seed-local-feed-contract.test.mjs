@@ -54,7 +54,7 @@ test('SEED_PRINT_SQL emits schema and idempotent inserts without running wrangle
   assert.match(sql, /On the Nomination/)
 })
 
-test('seed clears real roster so LOCAL left-rail spotlights stay visible', () => {
+test('seed clears real roster so LOCAL members stay visible', () => {
   const sql = printSql()
   assert.match(sql, /DELETE FROM members WHERE bioguide_id NOT LIKE 'LOCAL:%'/)
   assert.match(sql, /DELETE FROM member_cross_votes WHERE bioguide_id NOT LIKE 'LOCAL:%'/)

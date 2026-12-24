@@ -1,5 +1,5 @@
 /**
- * Bills per page in the chronological timeline (mobile + desktop). New introductions fold into
- * one group, so a page needs room for enough voted bills to fill the screen (the feed caps at 50).
+ * Bills per page of the feed (which caps at 50). New introductions fold into one group, so in a busy week a page
+ * is about ten votes: enough to read, and the committee schedule below stays within reach.
  */
-export const FEED_PAGE_SIZE = 30
+export const FEED_PAGE_SIZE = 20

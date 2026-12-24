@@ -57,24 +57,20 @@ Pass means: this run's worker and web PIDs are alive, both ports listen, Vite's 
 
 ## Drive
 
-Harness: Playwright Chromium via the helper, **1280×800** so desktop rails mount (`min-width: 1024px`). Prefer roles and accessible names. Stable handles from this repo:
+Harness: Playwright Chromium via the helper, **1280×800**. Prefer roles and accessible names. Stable handles from this repo:
 
 | Control | Handle |
 | --- | --- |
 | Page identity | heading `Track Congress` |
-| Timeline | heading `Chronological timeline`; rows `#feed-top .feed-row` / `[data-feed-row-key]` |
-| Bill topic | heading `House passes a broad energy permitting and production package` (also under New laws — use `--nth 0` for the timeline) |
+| Timeline | heading `Votes and summaries`; rows `#feed-top .feed-row` / `[data-feed-row-key]` |
+| Bill topic | heading `House passes a broad energy permitting and production package` |
 | Expand row | button whose name includes that topic (`aria-expanded`) |
 | Expanded detail | region `Details for <topic>` with heading `What it does` |
 | Search | searchbox `Search bills`; button `Clear search` |
-| Chamber | radiogroup `Filter by chamber`; radios `All`, `House`, `Senate` |
-| Advanced filters | button `Filters` (desktop inline panel ≥640px; sheet `Filters` below) |
-| Sponsor state | combobox/select `Filter by sponsor state` |
+| Follow | radiogroup `Bills to show` (`All`, `Following`); button `Choose what to follow` |
 | Theme | button `Switch to dark theme` / `Switch to light theme` |
-| Members rail | region `Members in Congress`; button `Open profile for <name>` |
-| Vote tightness | region `Vote tightness` (closest-vote margin bars; desktop right rail, mobile under the timeline) |
-| Senate-waiting | region `House-passed, sitting in the Senate` |
-| Confirmations / laws | regions `Recent confirmations`, `New laws` |
+| Member profile | in an expanded row, button `Open profile for <name>` |
+| Schedule | region `Committee schedule`; header link `Schedule` |
 
 Drive using the exact commands in each feature's **Driving it** section. See `features/feed-timeline.md` for the timeline recipe. Do not invent shorthand.
 
@@ -83,7 +79,7 @@ Inspect the page the way Chrome DevTools would (CDP on `http://127.0.0.1:9223`; 
 ```bash
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser url
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser find --role button --name "House"
-./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser scroll --role heading --name "Chronological timeline"
+./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser scroll --role heading --name "Votes and summaries"
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser eval --js "document.title"
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser cdp --method Runtime.evaluate --params '{"expression":"1+1","returnByValue":true}'
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser console
@@ -125,7 +121,7 @@ Standards:
 
 ## Mobile proof
 
-Default drive viewport is **1280×800** (desktop rails mount at `min-width: 1024px`). For a phone proof, resize then re-open any control the resize closed:
+Default drive viewport is **1280×800**. For a phone proof, resize then re-open any control the resize closed:
 
 ```bash
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser viewport --width 390 --height 844 --device-scale-factor 2 --mobile
@@ -137,7 +133,7 @@ Equivalent CDP escape hatch (`Emulation.setDeviceMetricsOverride` also writes `s
 ./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser cdp --method Emulation.setDeviceMetricsOverride --params '{"width":390,"height":844,"deviceScaleFactor":2,"mobile":true}'
 ```
 
-Later `browser` commands reuse `state.viewport`. Restoring `browser viewport --width 1280 --height 800` replaces the mobile override with a complete desktop metrics object (`deviceScaleFactor` 1, `mobile` false). Resizing **below 1024px unmounts the desktop rails and closes any open sheet** — re-open the row, Filters, or member profile after resizing.
+Later `browser` commands reuse `state.viewport`. Restoring `browser viewport --width 1280 --height 800` replaces the mobile override with a complete desktop metrics object (`deviceScaleFactor` 1, `mobile` false). Re-open the row or sheet after resizing if it closed.
 
 ## Cleanup
 

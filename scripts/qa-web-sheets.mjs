@@ -2,7 +2,7 @@
 /**
  * Sheet QA in real browsers (Chromium and WebKit). jsdom unit tests cannot see layout, animation, focus timing or
  * engine differences, so this drives the running app and asserts the sheet behaviors people rely on:
- * close by Escape, Close button and backdrop; stacked sheets close from the top; focus returns to the opener;
+ * close by Escape, Close button and backdrop; focus returns to the opener;
  * the sheet is bottom-docked on phones and centered on wider screens; it enters on the drawer curve over 500ms; it takes dark colors in the dark theme.
  * Feed row details (not a sheet) expand over 200ms and are unclipped once open.
  *
@@ -20,12 +20,20 @@ async function loadPlaywright() {
   }
 }
 
-const openDialogs = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('[role=dialog]')]
-      .filter((d) => !d.hasAttribute('inert'))
-      .map((d) => document.getElementById(d.getAttribute('aria-labelledby') ?? '')?.textContent?.trim() ?? '?'),
-  )
+/** Opens the first bill that names its sponsor, and returns the sponsor's button (which opens the member sheet). */
+async function openSponsor(page) {
+  const rows = page.locator('#feed-top .feed-row')
+  for (let i = 0; i < (await rows.count()); i++) {
+    await rows.nth(i).locator('.feed-row-toggle').click()
+    const trigger = rows.nth(i).locator('.member-profile-trigger').first()
+    if (await trigger.waitFor({ timeout: 1000 }).then(() => true, () => false)) {
+      await page.waitForFunction(() => !document.querySelector('[data-slot=collapsible-content][data-moving]'))
+      return trigger
+    }
+    await rows.nth(i).locator('.feed-row-toggle').click()
+  }
+  throw new Error('no bill in the feed names a sponsor')
+}
 
 /** Waits until no sheet is mid-transition, so measurements see its resting position. */
 async function waitForSheetsToSettle(page) {
@@ -55,7 +63,7 @@ const checks = [
     name: 'member sheet closes on Escape, Close and backdrop, and returns focus',
     viewport: { width: 1280, height: 800 },
     async run(page) {
-      const trigger = page.locator('.member-profile-trigger').first()
+      const trigger = await openSponsor(page)
       for (const close of ['Escape', 'Close', 'backdrop']) {
         // Open by keyboard: WebKit does not focus a button on click, and focus return means the same in both engines.
         await trigger.focus()
@@ -69,28 +77,6 @@ const checks = [
         const focusBack = await trigger.evaluate((el) => el === document.activeElement)
         if (!focusBack) throw new Error(`focus did not return to the opener after ${close}`)
       }
-    },
-  },
-  {
-    name: 'stacked sheets close from the top',
-    viewport: { width: 1280, height: 800 },
-    async run(page) {
-      await page.locator('.tightness-bar-row').first().click()
-      await waitForDialogs(page, 1)
-      const name = page.locator('[role=dialog] .member-profile-trigger').first()
-      await name.click()
-      await waitForDialogs(page, 2)
-      await page.waitForFunction(() => {
-        const ds = [...document.querySelectorAll('[role=dialog]')]
-        return ds.length === 2 && ds[1].contains(document.activeElement)
-      })
-      const [bottom, top] = await openDialogs(page)
-      await page.keyboard.press('Escape')
-      await waitForDialogs(page, 1)
-      const left = await openDialogs(page)
-      if (left[0] !== bottom) throw new Error(`Escape closed "${top}"'s sheet? left open: ${JSON.stringify(left)}, expected "${bottom}"`)
-      await page.keyboard.press('Escape')
-      await waitForDialogs(page, 0)
     },
   },
   {
@@ -126,7 +112,7 @@ const checks = [
         }, prop)
       const selected = page.locator('[aria-label="Bills to show"] [aria-checked=true]')
       if ((await lightness(selected, 'color')) < 0.5) throw new Error('selected choice text is dark on the dark page')
-      await page.locator('.member-profile-trigger').first().click()
+      await (await openSponsor(page)).click()
       await waitForDialogs(page, 1)
       await waitForSheetsToSettle(page)
       const bg = await lightness(page.locator('[data-slot=sheet]'), 'backgroundColor')
@@ -159,6 +145,7 @@ const checks = [
     name: 'desktop: sheet is centered and enters over 500ms on the drawer curve',
     viewport: { width: 1280, height: 800 },
     async run(page) {
+      const trigger = await openSponsor(page)
       await page.evaluate(() => {
         window.__sheetMotion = []
         const t0 = performance.now()
@@ -172,7 +159,7 @@ const checks = [
         }
         requestAnimationFrame(tick)
       })
-      await page.locator('.member-profile-trigger').first().click()
+      await trigger.click()
       await waitForDialogs(page, 1)
       await page.waitForTimeout(900)
       const motion = await page.evaluate(() => window.__sheetMotion.find((m) => m.property === 'transform'))
@@ -203,7 +190,7 @@ async function main() {
       if (check.theme) await page.addInitScript((t) => localStorage.setItem('theme', t), check.theme)
       try {
         await page.goto(baseUrl, { waitUntil: 'load' })
-        await page.locator('.member-profile-trigger').first().waitFor()
+        await page.locator('#feed-top .feed-row').first().waitFor()
         await check.run(page)
         console.log(`  [PASS] ${engine} / ${check.name}`)
       } catch (error) {

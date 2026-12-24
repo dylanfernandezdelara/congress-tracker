@@ -9,12 +9,12 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Doctor checks feed JSON for `(local sample)`. The UI strips that suffix from bill headlines — drive the visible titles. Do not attach to a server this run did not start.
 - Verification uses its own ports and its own D1, so it can run beside `npm run dev:*`. The user's 5173/8787 stack is never touched.
 - Run `./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker doctor` and require the three seeded `(local sample)` headlines. Doctor **fails** if any feed item lacks `(local sample)` in headline/title.
-- Drive at 1280×800 (the helper's default) so left/right rails mount. Below 1024px those rails move under the feed.
+- Drive at 1280×800 (the helper's default). The page is one column at every width.
 - Put the helper on your command line as `./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker` from the repo root.
 
 ## Driving conventions
 
-- Start every recipe from `/` with chamber `All` and no search/filters unless the feature says otherwise.
+- Start every recipe from `/` with `All` selected and no search unless the feature says otherwise.
 - Prefer ARIA roles and accessible names. Use `[data-feed-row-key]` / `[data-feed-topic]` only when a name is generated.
 - Treat every command as literal. Keep quoted names unchanged.
 - Run browser actions through `./.cursor/skills/verify-congress-tracker/bin/verify-congress-tracker browser` (`click` / `fill` / `select` / `press` / `wait` plus `eval` / `cdp` / `console` / `network` for DevTools inspection). `snapshot --interactive` plus `click --ref` / `fill --ref` are for exploration; recipes should keep `--role --name`.
@@ -26,7 +26,7 @@ This directory is the maintained source for verifying the user-facing behavior o
 
 - Capture the user action and the resulting state, not only the final screen.
 - UI proof includes an ARIA snapshot and a screenshot with heading `Track Congress` visible.
-- Filter/search proof includes the URL query or a matching `/feed/latest.json` body.
+- Search proof includes the URL query or a matching `/search/bills.json` body.
 - Record the feature ID and entry point used with every artifact.
 - Report an unreachable path with the attempted command and the unmet precondition.
 - Do not report a skipped entry point as verified through a different path.
@@ -44,11 +44,10 @@ Keep implementation details out of the map. Name only user paths, stable handles
 
 ## Features
 
-- [Feed timeline](./feed-timeline.md) covers home load, expand-in-place bill detail, confirmations, and new laws.
+- [Feed timeline](./feed-timeline.md) covers home load, expand-in-place bill detail, and the sponsor's profile.
 - [Share a bill](./share-bill.md) covers one-tap share (system share sheet, or copy + `Link copied`), the `/?bill=` landing, and the Worker OG rewrite + card PNG.
 - [Introduced bills](./introduced-bills.md) covers intro-only rows (Introduced chip, search, `?bill=`).
-- [Search bills](./search-bills.md) covers searchbox submit, matches, empty state, and clear.
-- [Filter feed](./filter-feed.md) covers chamber radios and the Filters panel (state, sponsor chamber, party, member, topic).
-- [Member spotlights](./member-spotlights.md) covers the Members in Congress rail and profile sheet.
-- [Vote tightness](./right-rail-tightness.md) covers closest-vote margin bars, Senate-waiting list, tap-to-open defectors, and Text grew.
+- [Search bills](./search-bills.md) covers search by word and bill number, and clear.
+- [Follow](./follow.md) covers choosing people and topics, and the Following feed.
+- [Committee schedule](./schedule.md) covers today, upcoming and past meetings.
 - [Theme](./theme.md) covers light/dark toggle and persistence on reload.

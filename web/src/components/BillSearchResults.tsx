@@ -74,7 +74,7 @@ export function BillSearchResults({ search, openBill, openItem, notice, onToggle
   else if (results && !results.is_bill_number) status = `${items.length} ${items.length === 1 ? 'match' : 'matches'}`
 
   return (
-    <section aria-label="Search results" aria-busy={isLoading || undefined}>
+    <div aria-busy={isLoading || undefined}>
       <p className="search-status" role="status">
         {status}
       </p>
@@ -110,6 +110,6 @@ export function BillSearchResults({ search, openBill, openItem, notice, onToggle
         </ul>
         </>
       )}
-    </section>
+    </div>
   )
 }

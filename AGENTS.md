@@ -24,8 +24,7 @@ Copy `workers/senate_data_worker/.dev.vars.example` to `.dev.vars` and set `CONG
 Local ↔ Cursor Cloud parity: [`docs/LOCAL_DEVELOPMENT.md`](docs/LOCAL_DEVELOPMENT.md). Quick check: `npm run verify:local`.
 
 **Local data:** Local D1 starts empty. Run `npm run seed` for offline sample
-feed + House/Senate left-rail spotlights (no API keys). Do this before UI work;
-re-run after `members-roster` / `member-votes` if those rails go empty.
+feed, members and committee meetings (no API keys). Do this before UI work.
 
 ### Local development
 
@@ -57,7 +56,7 @@ Viewport QA and thermonuclear review run in **Cursor / Cursor Cloud**, not GitHu
 
 Whenever you change the UI (`web/`), always share the preview URL in your reply so the user can click through and review the visual changes. Each `npm run preview` run prints a new version-specific URL; do not reuse an older link unless you confirm it matches the current build.
 
-`qa:web` checks home across iPhone SE (320px), iPhone 14 (390px), desktop (1280px), and wide desktop (1440px) in both light and dark mode (8 checks). It verifies the header, theme, feed card / sidebar sections, and headlines are not clipped, and that the requested theme is active. Override the target URL with `QA_WEB_URL` if Vite uses a non-default port. Screenshots and a JSON summary land in `artifacts/qa-viewports/`.
+`qa:web` checks home across iPhone SE (320px), iPhone 14 (390px), desktop (1280px), and wide desktop (1440px) in both light and dark mode (8 checks). It verifies the header, theme, feed row and headlines are not clipped, that search, votes and the committee schedule stack in one column with working header links, and that the requested theme is active. Override the target URL with `QA_WEB_URL` if Vite uses a non-default port. Screenshots and a JSON summary land in `artifacts/qa-viewports/`.
 
 Agent context lives in this file and `.cursor/rules/` (`pr-viewport-qa.mdc`, `pr-thermonuclear-review.mdc`) so any Cursor session picks up the same workflow without depending on GitHub.
 
@@ -100,7 +99,7 @@ npm run preview   # builds web/dist + `wrangler versions upload`; prints a Previ
 - `GET /debug/ingest.json` — detailed ingest monitor payload
 - `GET /` (document navigation, `Accept` prefers HTML) with `?bill=` — Worker fetches the SPA `index.html` from ASSETS and rewrites `og:title` / `og:description` / `og:url` plus matching Twitter tags from the bill digest (canonical URL `https://trackcongress.org/?bill=...`). Requires `[assets] run_worker_first = true` so asset-first routing does not serve the static shell before the rewrite (a path include-list disables SPA `Sec-Fetch-Mode` routing and would HTML-fallback `/feed/*.json`). Works for any bill `lookupBill` finds (waits at most 3 s for Congress.gov); otherwise the static site meta stays. Not a `/bill/:id` page.
 - `GET /og/bill/:billParam.png?v=` — 1200×630 share card PNG: wordmark and bill number, the headline, and on the right the outcome (`Passed House`, `Became law` + date, `In committee`) with yes and no counts, each over a bar colored by the parties that cast those votes, and a 2/3 tick when the vote needed two-thirds. Rendered with `workers-og` (satori + resvg WASM) and cached in the Cache API under a key built from the bill + the **server-computed** content version (`ogImageCacheKey`; the request query string never reaches the key, so junk params — including old `quote=` links — cannot force re-renders); falls back to the static `/og-image.png` when the bill is unknown, its status could not be checked, or rendering fails (`x-og-card: rendered|fallback`). `/?bill=` document navigations point `og:image` / `twitter:image` here with `v` = content version (`shared/og-card.ts`, which also holds `OG_CARD_DESIGN`; bump it when the look changes so link previews refetch). The worker builds the model (`og-card-model.ts`) and the HTML (`og-card-html.ts`); the web app has no preview twin
-- `GET /feed/latest.json?limit=&offset=&chamber=House|Senate&state=NY&sponsor_chamber=House|Senate&sponsor=&sponsor_q=&party=D|R|I&policy=` — paginated feed (`{ items, total, limit, offset, has_more }`; `total` capped at 50). Membership is passage votes (45d) ∪ executive-linked bills (14d) ∪ introductions (`introduced_date` in the last 7 days, ingest-capped). Optional filters AND together: `chamber` = passage-vote chamber, or originating chamber for intro-only bills; `state` = primary sponsor USPS state (needs `bill_sponsors` from feed ingest); `sponsor_chamber` = House/Senate of the primary sponsor (joins `members`); `sponsor` = primary sponsor bioguide (or `LOCAL:` seed id); `sponsor_q` = sponsor/member name substring; `party` = primary sponsor party; `policy` = exact digest `policy_area`. Sponsor facets share one EXISTS so they apply to the same primary sponsor. **Not** a bare array.
+- `GET /feed/latest.json?limit=&offset=&chamber=House|Senate&state=NY&sponsor_chamber=House|Senate&sponsor=&sponsor_q=&party=D|R|I&policy=` — paginated feed (`{ items, total, limit, offset, has_more }`; `total` capped at 50). Membership is passage votes (45d) ∪ introductions (`introduced_date` in the last 7 days, ingest-capped). Optional filters AND together: `chamber` = passage-vote chamber, or originating chamber for intro-only bills; `state` = primary sponsor USPS state (needs `bill_sponsors` from feed ingest); `sponsor_chamber` = House/Senate of the primary sponsor (joins `members`); `sponsor` = primary sponsor bioguide (or `LOCAL:` seed id); `sponsor_q` = sponsor/member name substring; `party` = primary sponsor party; `policy` = exact digest `policy_area`. Sponsor facets share one EXISTS so they apply to the same primary sponsor. **Not** a bare array.
 - `GET /feed/bill.json?bill=119-hr-1` — one bill by id, in the feed or not, any Congress (`{ item: FeedItem, status_checked }`; 400 malformed, 404 no such bill on Congress.gov, 503 Congress.gov did not answer and D1 has nothing). `storage/bill.ts` `lookupBill`: D1 alone when the bill's lifecycle row is under 48 hours old, otherwise Congress.gov read on demand (4 requests) and laid over D1, because most stored bills outside the feed have no current status and `votes` starts in April 2026. **Read-only:** never writes D1, queues a summary or calls a model; `digest: null` means no summary is written. `untallied_passages` lists voice-vote and unanimous-consent passages. Cached at the edge for 1 hour (D1-only 60 s, 404 10 min, failures never); on-demand reads pause while the shared Congress.gov key has under 5,000 requests left. `/?bill=` pages open a bill missing from the first feed page through this route, and the OG rewrite and share card use the same lookup
 - `GET /search/bills.json?q=` — keyword search over every bill with a summary (ours, or CRS text), in the feed or not (`{ q, is_bill_number, items, has_more }`, up to 30; `storage/search.ts`). Terms match word starts (one or two letters match whole words) in the title, headline, summary, topic and CRS text; of three or more words a bill may miss one. A bill number ("hr 3000", "S. 4668") returns that bill first even when D1 has no such row. Results carry no votes or status: the page opens one through `/feed/bill.json`. D1 only, a plain scan (about 140 ms over 2,658 bills): no FTS table, because D1 cannot export a database that has one and `sync:preview-db` exports production
 - `GET /schedule/meetings.json?past_offset=` — committee hearings and meetings (`{ upcoming, past, has_more_past, checked_at }`): today and later soonest first, then the last 45 days latest first, 10 at a time. Days are Washington days. D1 only (`storage/schedule.ts`); `bills` are the bills Congress.gov itself lists on the meeting that have a summary here, `bill_count` is all it lists
@@ -127,15 +126,13 @@ npm run preview   # builds web/dist + `wrangler versions upload`; prints a Previ
 - `POST /__pipeline/run/committee-meetings` — read new and changed committee meetings from Congress.gov now (admin; also hourly at :50). Up to 200 a run; repeat until `remaining` is 0
 - `POST /__pipeline/run/disclosures` — local-dev sample disclosures only (`ENABLE_SAMPLE_DISCLOSURES=1` and `ALLOWED_ORIGIN=*` in `.dev.vars`; never in production)
 
-**Sidebar data backfill (production):** Daily cron already chains feed then `member-votes`. After
+**Member data backfill (production):** Daily cron already chains feed then `member-votes`. After
 deploy, still run `session-backfill` (then re-run `member-votes` if needed) against the
-**production** Worker before expecting full-session left-rail member spotlights. Preview
+**production** Worker before expecting full-session member stats. Preview
 Workers block admin writes and use a separate D1 (`congress-tracker-preview`); that
 database is not filled by `npm run seed` (seed is local Miniflare only). If a preview
 URL’s feed is stale vs production, run `npm run sync:preview-db` once. Local offline:
-`npm run seed` populates sample sidebar data (and clears any local real roster so
-`LOCAL:*` spotlights are not hidden). After local `members-roster` / `member-votes`,
-re-run `npm run seed` if the House/Senate left rail goes empty during UI work.
+`npm run seed` populates sample members (and clears any local real roster).
 
 **Daily ingest (production):** Cloudflare cron runs `runFeedWithMemberVotes` (feed then
 best-effort `member-votes`) at **10:00 UTC**, `runExecutivePostsPipeline` hourly at **:20**
@@ -300,6 +297,7 @@ way they would, so summaries lead with concrete effects on people and stay stric
 - `workers/senate_data_worker/src/synthesis/` — title fallbacks, confirmation rewrites, executive links + grounded summaries (`grounded-summary.ts`, `openrouter-chat.ts`, `llm-json.ts`; confirmation vote-context adapter in `confirmation-vote-context.ts`)
 - `workers/senate_data_worker/src/storage/feed.ts` — feed read model
 - `wrangler.toml` (repo root) — mirrors `workers/senate_data_worker/wrangler.toml` for Cloudflare Workers Builds
+- `web/src/routes/Home.tsx` — the launch page, one column at every width: search, votes and summaries, committee schedule. It shows nothing from the `/stats/*` leaderboards, laws, confirmations or executive posts; those routes stay as public API
 - `web/src/components/FeedRow.tsx` — collapsed feed row UI
 - `web/src/components/BillSummary.tsx` — the only file that knows the summary format: reads the digest fields, and draws the headline, the short lead and the full summary for feed rows and search results
 - `web/src/hooks/useFollows.ts` — people (primary sponsor, by bioguide id) and topics (policy areas) a reader follows, in localStorage `follows`. Matched in the browser and never sent to the server: the Following feed loads the whole feed (at most 50 bills) and filters it. `FeedScope.tsx` is the All | Following switch, `FollowPicker.tsx` the sheet

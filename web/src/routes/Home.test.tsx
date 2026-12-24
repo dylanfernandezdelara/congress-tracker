@@ -1,4 +1,3 @@
-import { maxIsoDay } from '@congress-tracker/shared/iso-day'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,77 +8,28 @@ import { AppLayout } from '../layouts/AppLayout'
 import Home from './Home'
 import { makeFeedItem } from '../test/feedItemFixtures'
 import {
-  mockViewport,
   pageResponse,
   renderHome,
   stubHomeRouteDefaults,
 } from '../test/homeRouteHarness'
-import { formatVoteDate } from '../utils/billLabels'
-import { chamberFloorDetail } from '../utils/feedQuiet'
-import { floorChipLabel } from '../utils/floorStatusCopy'
 
 const homeApi = vi.hoisted(() => ({
   fetchBill: vi.fn(),
   fetchFeed: vi.fn(),
-  fetchRecentLaws: vi.fn(),
-  fetchRecentConfirmations: vi.fn(),
-  fetchDefectors: vi.fn(),
   fetchMemberProfile: vi.fn(),
   fetchMembersSearch: vi.fn(),
   fetchPolicyAreas: vi.fn(),
-  fetchSessionStats: vi.fn(),
-  fetchTightnessStats: vi.fn(),
   fetchVoteDefectors: vi.fn(),
-  fetchPortfolioStats: vi.fn(),
   fetchSchedule: vi.fn(),
 }))
 
-const {
-  fetchBill,
-  fetchFeed,
-  fetchRecentLaws,
-  fetchRecentConfirmations,
-  fetchDefectors,
-  fetchMemberProfile,
-  fetchSessionStats,
-  fetchTightnessStats,
-  fetchVoteDefectors,
-} = homeApi
+const { fetchBill, fetchFeed, fetchSchedule } = homeApi
 
 vi.mock('../api/client', () => homeApi)
 
-function isoUtcDaysAgo(days: number): string {
-  const d = new Date()
-  d.setUTCDate(d.getUTCDate() - days)
-  return d.toISOString().slice(0, 10)
-}
-
-/** Jane Doe confirmation `vote_date` from `stubHomeRouteDefaults`. */
-const STUB_CONFIRMATION_DAY = '2026-06-12'
-
-/**
- * Chip copy Home actually renders: House session last, Senate session last
- * plus confirmation days. Session stats are gated on `feedSettled`, so tests
- * must `findBy` this string rather than `getBy` it after the feed notice.
- */
-function expectedFloorChip(houseLast: string, senateLast: string): string {
-  const label = floorChipLabel(
-    chamberFloorDetail('House', houseLast),
-    chamberFloorDetail('Senate', maxIsoDay([senateLast, STUB_CONFIRMATION_DAY])),
-  )
-  if (!label) {
-    throw new Error(`expected a floor chip for House ${houseLast} / Senate ${senateLast}`)
-  }
-  return label
-}
-
 describe('Home', () => {
   beforeEach(() => {
-    // Rails link to bills outside the feed page; a test that opens one gets this unless it says otherwise.
-    fetchBill.mockReset().mockResolvedValue({
-      item: makeFeedItem({ bill: { congress: 119, type: 'HR', number: 33, title: 'Contracting bill' } }),
-      status_checked: true,
-    })
+    fetchBill.mockReset()
     // jsdom has none; opening a linked bill scrolls to it.
     HTMLElement.prototype.scrollIntoView = vi.fn()
     stubHomeRouteDefaults(homeApi)
@@ -92,332 +42,69 @@ describe('Home', () => {
     document.body.style.overflow = ''
   })
 
-  it('renders the dense feed with rails and no flip hints', async () => {
+  it('is one page: search, then votes and summaries, then the committee schedule', async () => {
     const { container } = renderHome()
-    expect(screen.getByRole('heading', { name: 'Track Congress' })).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Site sections' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /theme/i })).toBeInTheDocument()
-    expect(
-      await screen.findByRole('heading', { level: 3, name: 'Plain headline for readers' }),
-    ).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Congressional passage votes' })).not.toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'Federal Control' })).toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'Vote tightness' })).toBeInTheDocument()
-    expect(
-      await screen.findByRole('region', { name: 'House-passed, sitting in the Senate' }),
-    ).toBeInTheDocument()
-    expect(await screen.findByRole('region', { name: 'New laws' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Members in Congress')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'House passage' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Senate bills & nominees' })).toBeInTheDocument()
-    expect(screen.getByText('House-passed contracting bill waiting in the Senate')).toBeInTheDocument()
-    expect(fetchTightnessStats).toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: 'Chronological timeline' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Recent confirmations' })).toBeInTheDocument()
-    expect(screen.getByText('Jane Doe confirmed as Energy Secretary')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'New laws' })).toBeInTheDocument()
-    expect(screen.getByText('Sample law headline')).toBeInTheDocument()
-    expect(container.querySelector('.home-mobile-rails')).toBeNull()
-    expect(container.querySelector('.home-rail--left')).not.toBeNull()
-    expect(container.querySelector('.home-rail--right')).not.toBeNull()
-
-    const feedList = container.querySelector('#feed-top .feed-list')
-    expect(feedList).not.toBeNull()
-    expect(feedList?.tagName).toBe('UL')
-    expect(within(feedList as HTMLElement).getByText('Passed')).toBeInTheDocument()
-    expect(screen.queryByText('Flip for vote details ↺')).not.toBeInTheDocument()
-    expect(container.querySelector('#feed-top .feed-row')).not.toBeNull()
-
-    // The daily timeline leads; slower-moving confirmations and laws stack below it.
-    const feedSection = container.querySelector('#feed-top')
-    const secondary = container.querySelector('.home-feed-secondary')
-    expect(secondary).not.toBeNull()
-    expect(
-      feedSection!.compareDocumentPosition(secondary!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      within(secondary as HTMLElement).getByRole('region', { name: 'Recent confirmations' }),
-    ).toBeInTheDocument()
-    expect(
-      within(secondary as HTMLElement).getByRole('region', { name: 'New laws' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 3, name: 'Plain headline for readers' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Today/ })).toBeInTheDocument()
+    const order = [
+      screen.getByRole('searchbox', { name: 'Search bills' }),
+      screen.getByRole('region', { name: 'Votes and summaries' }),
+      screen.getByRole('region', { name: 'Committee schedule' }),
+    ]
+    for (const [index, el] of order.slice(1).entries()) {
+      expect(order[index]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(container.querySelectorAll('aside')).toHaveLength(0)
+    const nav = screen.getByRole('navigation', { name: 'On this page' })
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(document.querySelector(link.getAttribute('href')!)).not.toBeNull()
+    }
   })
 
-  it('explains a quiet floor so the timeline does not look stuck', async () => {
-    const latest = isoUtcDaysAgo(10)
-    const chip = expectedFloorChip(latest, latest)
-    expect(chip).toBe('House & Senate in recess')
-    stubHomeRouteDefaults(homeApi, { house: latest, senate: latest })
+  it('dates the feed by its newest vote, not by a newer introduction', async () => {
     fetchFeed.mockResolvedValue(
       pageResponse([
-        makeFeedItem({ latest_passage_date: latest, latest_activity_date: latest }),
-      ]),
-    )
-    renderHome()
-    expect(
-      await screen.findByText(`No new House or Senate passage votes since ${formatVoteDate(latest)}.`),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(new RegExp(`1 bill · through ${formatVoteDate(latest)}`)),
-    ).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: new RegExp(chip) })).toHaveTextContent(chip)
-  })
-
-  it('opens floor status with House and Senate return dates from In recess', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-08-27T16:00:00.000Z'))
-    stubHomeRouteDefaults(homeApi, { house: '2026-07-23', senate: '2026-08-08' })
-    fetchFeed.mockResolvedValue(
-      pageResponse([
+        makeFeedItem({ bill: { congress: 119, type: 'HR', number: 1, title: 'New' }, passage_votes: [], latest_passage_date: null, latest_activity_date: '2026-08-24' }),
         makeFeedItem({
-          latest_passage_date: '2026-08-08',
-          latest_activity_date: '2026-08-08',
+          passage_votes: [
+            { chamber: 'House', congress: 119, session: 2, roll_number: 1, question: 'On Passage', result: 'Passed', yeas: 220, nays: 210, date: '2026-08-20' },
+          ],
         }),
       ]),
     )
     renderHome()
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: new RegExp(expectedFloorChip('2026-07-23', '2026-08-08')),
-      }),
-    )
-    const dialog = await screen.findByRole('dialog', { name: 'Floor status' })
-    expect(within(dialog).getByText('Back Monday, Aug 31')).toBeInTheDocument()
-    expect(within(dialog).getByText('Back Monday, Sep 14')).toBeInTheDocument()
-    expect(within(dialog).queryByText(/do not return together/)).not.toBeInTheDocument()
-    expect(within(dialog).queryByText(/set separate floor calendars/)).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('link', { name: /2026 House Calendar/ })).toHaveAttribute(
-      'href',
-      'https://pressgallery.house.gov/schedules/2026-house-calendar',
-    )
-    expect(
-      within(dialog).getByRole('link', { name: /Senate 2026 legislative schedule/ }),
-    ).toHaveAttribute('href', 'https://www.senate.gov/legislative/2026_schedule.htm')
+    expect(await screen.findByText(/2 bills · Latest vote Aug 20/)).toBeInTheDocument()
   })
 
-  it('omits the quiet notice when the newest vote is recent', async () => {
-    const latest = isoUtcDaysAgo(1)
-    const chip = expectedFloorChip(latest, latest)
-    expect(chip).toBe('House & Senate working')
-    stubHomeRouteDefaults(homeApi, { house: latest, senate: latest })
-    fetchFeed.mockResolvedValue(
-      pageResponse([
-        makeFeedItem({ latest_passage_date: latest, latest_activity_date: latest }),
-      ]),
-    )
-    renderHome()
-    expect(await screen.findByRole('heading', { name: 'Chronological timeline' })).toBeInTheDocument()
-    expect(
-      screen.queryByText(/No new House or Senate passage votes since/),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.getByText(new RegExp(`1 bill · through ${formatVoteDate(latest)}`)),
-    ).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: new RegExp(chip) })).toHaveTextContent(chip)
-    expect(screen.queryByText(/in recess/i)).not.toBeInTheDocument()
-  })
-
-  it('dates the quiet floor from passage votes, not an executive-boosted first row', async () => {
-    const latest = isoUtcDaysAgo(10)
-    stubHomeRouteDefaults(homeApi, { house: latest, senate: latest })
-    fetchFeed.mockResolvedValue(
-      pageResponse([
-        makeFeedItem({
-          bill: { congress: 119, type: 'HR', number: 1, title: 'Boosted' },
-          latest_passage_date: '2026-04-10',
-          latest_activity_date: '2026-08-24T14:26:00.000Z',
-        }),
-        makeFeedItem({ latest_passage_date: latest, latest_activity_date: latest }),
-      ]),
-    )
-    renderHome()
-    expect(
-      await screen.findByText(`No new House or Senate passage votes since ${formatVoteDate(latest)}.`),
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(new RegExp(`2 bills · through ${formatVoteDate(latest)}`)),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/through Apr 10/)).not.toBeInTheDocument()
-  })
-
-  it('marks an in-session lull separately from recess', async () => {
-    const latest = isoUtcDaysAgo(4)
-    const chip = expectedFloorChip(latest, latest)
-    expect(chip).toBe('House & Senate in session')
-    stubHomeRouteDefaults(homeApi, { house: latest, senate: latest })
-    fetchFeed.mockResolvedValue(
-      pageResponse([
-        makeFeedItem({ latest_passage_date: latest, latest_activity_date: latest }),
-      ]),
-    )
-    renderHome()
-    expect(await screen.findByRole('button', { name: new RegExp(chip) })).toHaveTextContent(chip)
-    expect(
-      screen.getByText(`No new House or Senate passage votes since ${formatVoteDate(latest)}.`),
-    ).toBeInTheDocument()
-    expect(screen.queryByText(/in recess/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/working/i)).not.toBeInTheDocument()
-  })
-
-  it('stacks rail content below the feed on narrow viewports without duplicate fetches', async () => {
-    mockViewport(false)
-    const { container } = renderHome()
-
-    expect(
-      await screen.findByRole('heading', { level: 3, name: 'Plain headline for readers' }),
-    ).toBeInTheDocument()
-
-    const mobileRails = container.querySelector('.home-mobile-rails')
-    expect(mobileRails).not.toBeNull()
-    expect(container.querySelector('.home-rail--left')).toBeNull()
-    expect(container.querySelector('.home-rail--right')).toBeNull()
-
-    const feedSection = container.querySelector('#feed-top')
-    expect(feedSection).not.toBeNull()
-    expect(
-      feedSection!.compareDocumentPosition(mobileRails!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-
-    // Confirmations and laws follow the feed but come before the context rails.
-    const secondary = container.querySelector('.home-feed-secondary')
-    expect(secondary).not.toBeNull()
-    expect(
-      feedSection!.compareDocumentPosition(secondary!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(
-      secondary!.compareDocumentPosition(mobileRails!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-
-    const tightnessMobile = container.querySelector('.home-tightness-mobile')
-    expect(tightnessMobile).not.toBeNull()
-    expect(secondary!.contains(tightnessMobile)).toBe(true)
-    expect(
-      feedSection!.compareDocumentPosition(tightnessMobile!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(within(tightnessMobile as HTMLElement).getByRole('heading', { name: 'House passage' })).toBeInTheDocument()
-    expect(
-      within(tightnessMobile as HTMLElement).getByRole('heading', { name: 'Senate bills & nominees' }),
-    ).toBeInTheDocument()
-    expect(
-      tightnessMobile!.querySelector('[data-tightness-row="house"]'),
-    ).not.toBeNull()
-    expect(
-      tightnessMobile!.querySelector('[data-tightness-row="senate"]'),
-    ).not.toBeNull()
-
-    expect(
-      within(secondary as HTMLElement).getByRole('region', {
-        name: 'House-passed, sitting in the Senate',
-      }),
-    ).toBeInTheDocument()
-
-    // Laws and confirmations lead; party control opens "Congress at a glance" above the vote context.
-    expect(within(secondary as HTMLElement).getByRole('heading', { name: 'Congress at a glance' })).toBeInTheDocument()
-    expect(
-      within(secondary as HTMLElement).getByRole('region', { name: 'Federal Control' }),
-    ).toBeInTheDocument()
-    const sections = mobileRails!.querySelectorAll(':scope > .home-mobile-rail-section')
-    expect(sections).toHaveLength(1)
-    expect(sections[0]).toHaveAttribute('aria-label', 'Members in Congress')
-
-    fireEvent.click(
-      within(secondary as HTMLElement).getByRole('button', {
-        name: /House-passed contracting bill waiting in the Senate/,
-      }),
-    )
-    expect(screen.getByTestId('search-params')).toHaveTextContent('bill=119-hr-33')
-    expect(screen.getByTestId('search-params').textContent).not.toContain('chamber=')
-
-    expect(screen.getAllByRole('region', { name: 'Vote tightness' })).toHaveLength(1)
-    expect(screen.getAllByRole('region', { name: 'Federal Control' })).toHaveLength(1)
-    await waitFor(() => {
-      expect(fetchTightnessStats).toHaveBeenCalledTimes(1)
-      expect(fetchRecentLaws).toHaveBeenCalledTimes(1)
-      expect(fetchDefectors).toHaveBeenCalledTimes(2)
-    })
-  })
-
-  it('keeps both tightness rows on mobile when the feed is empty', async () => {
-    mockViewport(false)
-    fetchFeed.mockResolvedValue(pageResponse([], { total: 0, has_more: false }))
-    const { container } = renderHome()
-
-    expect(await screen.findByText(/No passage votes in the last/)).toBeInTheDocument()
-    const tightnessMobile = container.querySelector('.home-tightness-mobile')
-    expect(tightnessMobile).not.toBeNull()
-    expect(container.querySelector('.home-feed-empty')?.contains(tightnessMobile)).toBe(false)
-    expect(container.querySelector('.home-feed-secondary')?.contains(tightnessMobile)).toBe(true)
-    expect(tightnessMobile!.querySelector('[data-tightness-row="house"]')).not.toBeNull()
-    expect(tightnessMobile!.querySelector('[data-tightness-row="senate"]')).not.toBeNull()
-  })
-
-  it('keeps mobile closest-votes full-width beside a failed feed card', async () => {
-    mockViewport(false)
+  it('still shows the schedule when the feed fails, and retries the feed', async () => {
     fetchFeed.mockRejectedValueOnce(new Error('network down'))
-    const { container } = renderHome()
-
+    renderHome()
     expect(await screen.findByText("Couldn't load the feed.")).toBeInTheDocument()
-    expect(
-      await screen.findByRole('button', { name: /H\.R\. 88 · passed 210–208 · party-line/ }),
-    ).toBeInTheDocument()
-    const tightnessMobile = container.querySelector('.home-tightness-mobile')
-    expect(tightnessMobile).not.toBeNull()
-    expect(tightnessMobile!.closest('.rounded-card')).toBeNull()
-    expect(container.querySelector('.home-feed-secondary')?.contains(tightnessMobile)).toBe(true)
-    expect(tightnessMobile!.querySelector('[data-tightness-row="house"]')).not.toBeNull()
-    expect(tightnessMobile!.querySelector('[data-tightness-row="senate"]')).not.toBeNull()
-    expect(screen.queryByText('No close House passage votes.')).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Today/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
   })
 
-  it('opens a Senate-waiting bill without leftover feed filters', async () => {
-    mockViewport(false)
-    renderHome('/?chamber=Senate&policy=Energy')
-
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: /House-passed contracting bill waiting in the Senate/,
-      }),
-    )
-
-    const params = screen.getByTestId('search-params').textContent ?? ''
-    expect(params).toContain('bill=119-hr-33')
-    expect(params).not.toContain('chamber=')
-    expect(params).not.toContain('policy=')
-  })
-
-  it('keeps ?align=1 when opening a Senate-waiting bill', async () => {
-    mockViewport(false)
-    renderHome('/?align=1&chamber=Senate&policy=Energy')
-
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: /House-passed contracting bill waiting in the Senate/,
-      }),
-    )
-
-    const params = screen.getByTestId('search-params').textContent ?? ''
-    expect(params).toContain('bill=119-hr-33')
-    expect(params).toContain('align=1')
-    expect(params).not.toContain('chamber=')
-    expect(params).not.toContain('policy=')
+  it('opens a bill from the schedule above the feed', async () => {
+    const item = makeFeedItem({ bill: { congress: 119, type: 'HR', number: 33, title: 'Contracting bill' }, digest: null })
+    fetchBill.mockResolvedValue({ item, status_checked: true })
+    fetchSchedule.mockResolvedValue({
+      upcoming: [],
+      past: [
+        {
+          id: '1', congress: 119, chamber: 'House', day: '2026-07-01', starts_at: null, type: 'Markup', status: 'scheduled',
+          title: 'Markup', committees: [], location: null, bill_count: 1, url: 'https://www.congress.gov/',
+          bills: [{ congress: 119, type: 'HR', number: 33, headline: 'More public contracts' }],
+        },
+      ],
+      has_more_past: false,
+      checked_at: '2026-07-20T12:00:00.000Z',
+    })
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: /More public contracts/ }))
     expect(await screen.findByRole('list', { name: 'Linked bill' })).toBeInTheDocument()
     expect(fetchBill).toHaveBeenCalledExactlyOnceWith('119-hr-33')
-  })
-
-  it('opens a member profile from a left-rail spotlight', async () => {
-    mockViewport(true)
-    renderHome()
-
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Open profile for Brian Fitzpatrick' }),
-    )
-
-    expect((await screen.findByRole('dialog', { name: 'Brian Fitzpatrick' }))).toBeInTheDocument()
-    await waitFor(() => {
-      expect(fetchMemberProfile).toHaveBeenCalled()
-      expect(screen.getByText('PA-1')).toBeInTheDocument()
-    })
+    expect(screen.getByTestId('search-params')).toHaveTextContent('bill=119-hr-33')
   })
 
   it('opens a linked bill that is not in the first page, above the feed, without paging through it', async () => {
@@ -559,77 +246,6 @@ describe('Home', () => {
       expect(screen.getByTestId('search-params')).toHaveTextContent('chamber=Senate')
       expect(screen.getByTestId('search-params').textContent).not.toContain('bill=')
     })
-  })
-
-  it('opens a vote-level defector sheet from a closest-vote bar tap', async () => {
-    mockViewport(false)
-    renderHome()
-
-    const knifeEdge = await screen.findByRole('button', {
-      name: /H\.R\. 88 · passed 210–208 · party-line/,
-    })
-    fireEvent.click(knifeEdge)
-
-    const dialog = await screen.findByRole('dialog', { name: 'H.R. 88' })
-    expect(dialog).toBeInTheDocument()
-    expect(within(dialog).getByRole('heading', { name: 'Who broke with their party' })).toBeInTheDocument()
-    await waitFor(() => {
-      expect(fetchVoteDefectors).toHaveBeenCalled()
-      expect(within(dialog).getByText('Rep. Sample Crossover (local)')).toBeInTheDocument()
-    })
-  })
-
-  it('does not start stats fetches until the first feed page settles', async () => {
-    let resolveFeed: (value: unknown) => void = () => {}
-    fetchFeed.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolveFeed = resolve
-        }),
-    )
-
-    renderHome()
-
-    expect(fetchFeed).toHaveBeenCalledTimes(1)
-    expect(fetchSessionStats).not.toHaveBeenCalled()
-    expect(fetchTightnessStats).not.toHaveBeenCalled()
-    expect(fetchDefectors).not.toHaveBeenCalled()
-    expect(fetchRecentLaws).not.toHaveBeenCalled()
-    expect(fetchRecentConfirmations).not.toHaveBeenCalled()
-    expect(screen.getByText('Loading control…')).toBeInTheDocument()
-
-    resolveFeed(
-      pageResponse([
-        makeFeedItem({
-          bill: { congress: 119, type: 'S', number: 2, title: 'Sample Act' },
-        }),
-      ]),
-    )
-
-    expect(await screen.findByText('Plain headline for readers')).toBeInTheDocument()
-    await waitFor(() => {
-      expect(fetchSessionStats).toHaveBeenCalled()
-      expect(fetchTightnessStats).toHaveBeenCalled()
-      expect(fetchDefectors).toHaveBeenCalled()
-      expect(fetchRecentLaws).toHaveBeenCalled()
-      expect(fetchRecentConfirmations).toHaveBeenCalled()
-    })
-  })
-
-  it('still starts stats fetches when the first feed page fails', async () => {
-    fetchFeed.mockRejectedValueOnce(new Error('network down'))
-    renderHome()
-
-    expect(await screen.findByText("Couldn't load the feed.")).toBeInTheDocument()
-    await waitFor(() => {
-      expect(fetchSessionStats).toHaveBeenCalled()
-      expect(fetchTightnessStats).toHaveBeenCalled()
-      expect(fetchDefectors).toHaveBeenCalled()
-      expect(fetchRecentLaws).toHaveBeenCalled()
-      expect(fetchRecentConfirmations).toHaveBeenCalled()
-    })
-    // Gate must not stick closed — session rail content can still render.
-    expect(await screen.findByText('Federal Control')).toBeInTheDocument()
   })
 
   it('exposes a skip link targeting the main content landmark', async () => {

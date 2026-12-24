@@ -33,4 +33,4 @@ Preconditions:
 
 - UI strips `(local sample)` from the bill headline. Doctor still requires that suffix in feed JSON.
 - The live Sanders/Casar ASI Act is unfiled as of 2026-09-03; this fixture proves the path once Congress.gov assigns a number.
-- Chamber `Senate` should still show this intro (originating chamber). Chamber `House` should hide it.
+- New introductions fold into one `new bills introduced` group under the votes; open it first.

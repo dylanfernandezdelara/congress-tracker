@@ -285,7 +285,7 @@ DELETE FROM committee_meetings;
 
 -- Offline sample mode: drop real-roster rows so hasRealMemberRoster stays false
 -- and LOCAL:* defectors/portfolios remain visible in /stats/defectors.json and
--- /stats/portfolios.json (left-rail House/Senate spotlights).
+-- /stats/portfolios.json.
 DELETE FROM member_votes WHERE bioguide_id NOT LIKE 'LOCAL:%';
 DELETE FROM member_session_stats WHERE bioguide_id NOT LIKE 'LOCAL:%';
 DELETE FROM member_cross_votes WHERE bioguide_id NOT LIKE 'LOCAL:%';
@@ -669,7 +669,7 @@ trap 'rm -f "${SEED_FILE}"' EXIT
   printf '%s\n' "${SEED_TAIL}"
 } >"${SEED_FILE}"
 
-echo "Seeding local D1 (${DB_NAME}) with sample passage votes, digests, and left-rail member spotlights..."
+echo "Seeding local D1 (${DB_NAME}) with sample passage votes, digests, members and committee meetings..."
 # --local only. SEED_PERSIST_TO (when set) keeps this off the default store.
 # Branch instead of an empty-array expand so macOS bash 3.2 + set -u is safe.
 if [[ -n "${SEED_PERSIST_TO:-}" ]]; then
@@ -682,7 +682,7 @@ fi
 
 cat <<'DONE'
 
-Local feed + House/Senate left-rail spotlights seeded. Next:
+Local feed, members and committee meetings seeded. Next:
   npm run dev:worker   # http://127.0.0.1:8787
   npm run dev:web      # http://127.0.0.1:5173
   curl -fsS http://127.0.0.1:8787/feed/latest.json
@@ -690,6 +690,6 @@ Local feed + House/Senate left-rail spotlights seeded. Next:
   curl -fsS 'http://127.0.0.1:8787/stats/portfolios.json?chamber=House&limit=5'
 
 Seeded rows are clearly marked "(local sample)" and contain no live data.
-Re-run npm run seed after members-roster / member-votes if the left rail goes empty
+Re-run npm run seed after members-roster / member-votes to get the sample members back
 (those pipelines load a real roster that hides LOCAL:* sample spotlights).
 DONE

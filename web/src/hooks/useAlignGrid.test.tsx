@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 
 import { AppLayout } from '../layouts/AppLayout'
 import alignGridCss from '../styles/align-grid.css?raw'
-import { ALIGN_GRID_ON, copyAlignGridParam, isAlignGridQuery, useAlignGrid } from './useAlignGrid'
+import { ALIGN_GRID_ON, isAlignGridQuery, useAlignGrid } from './useAlignGrid'
 
 const routerFuture = {
   v7_startTransition: true,
@@ -36,23 +36,6 @@ describe('isAlignGridQuery', () => {
     expect(isAlignGridQuery('off')).toBe(false)
     expect(isAlignGridQuery('')).toBe(false)
     expect(isAlignGridQuery(null)).toBe(false)
-  })
-})
-
-describe('copyAlignGridParam', () => {
-  it('copies align onto a replacement query and ignores other keys', () => {
-    const next = new URLSearchParams()
-    next.set('bill', '119-hr-1')
-    copyAlignGridParam(new URLSearchParams('align=1&chamber=Senate'), next)
-    expect(next.get('bill')).toBe('119-hr-1')
-    expect(next.get('align')).toBe('1')
-    expect(next.get('chamber')).toBeNull()
-  })
-
-  it('leaves the target alone when align is absent', () => {
-    const next = new URLSearchParams('bill=119-hr-1')
-    copyAlignGridParam(new URLSearchParams('chamber=Senate'), next)
-    expect(next.toString()).toBe('bill=119-hr-1')
   })
 })
 
