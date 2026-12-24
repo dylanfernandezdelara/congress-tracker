@@ -1,5 +1,5 @@
 import type { Env } from "../config";
-import { billPathSegment, fetchBillTextXml, usableTextVersions, type TextVersionItem } from "../sources/bill-text";
+import { billPathSegment, fetchBillTextXml, printsToSummarize, type TextVersionItem } from "../sources/bill-text";
 import { fetchAllBillActions, fetchBillSummaryBundle, type BillSummaryBundle } from "../sources/congress-client";
 import { fetchJson } from "../sources/http";
 import type { BillRef } from "../types";
@@ -66,20 +66,18 @@ export async function prepareBill(env: Env, ref: BillRef): Promise<PreparedBill>
     fetchJson<TextVersionsResponse>(`${base}/text?format=json&limit=250&api_key=${key}`),
     fetchAllBillActions(env, ref),
   ]);
-  const versionItems = versions.textVersions ?? [];
-  const usable = usableTextVersions(versionItems);
-  // Newest printed version; the public-law print duplicates the enrolled bill, so prefer the bill itself.
-  const latest = [...usable].reverse().find((v) => !/^Public Law/i.test(v.type)) ?? usable.at(-1) ?? null;
 
   let text: string | null = null;
   let parts: BillTextPart[] = [];
-  if (latest) {
-    const xml = await fetchBillTextXml(latest.xmlUrl);
-    if (xml) {
-      const body = billBodyXml(xml);
-      text = billXmlToText(body);
-      if (approxTokens(text) > SINGLE_PASS_MAX_TOKENS) parts = splitBillParts(body);
-    }
+  let textVersion: DigestBillInput["textVersion"] = null;
+  for (const print of printsToSummarize(versions.textVersions ?? [])) {
+    const xml = await fetchBillTextXml(print.xmlUrl);
+    if (!xml) continue;
+    const body = billBodyXml(xml);
+    text = billXmlToText(body);
+    if (approxTokens(text) > SINGLE_PASS_MAX_TOKENS) parts = splitBillParts(body);
+    if (text) textVersion = { type: print.type, date: print.date };
+    break;
   }
 
   const facts = billFactsFromActions(ref, actions, bundle.laws);
@@ -96,7 +94,7 @@ export async function prepareBill(env: Env, ref: BillRef): Promise<PreparedBill>
     policyArea: bundle.policyArea,
     votes,
     crs: bundle.rawSummaryText ? { version: bundle.rawSummaryVersion ?? null, text: bundle.rawSummaryText } : null,
-    textVersion: text && latest ? { type: latest.type, date: latest.date } : null,
+    textVersion,
     // A split bill is read part by part; the single-pass prompt never sees its whole text.
     text: parts.length ? null : text,
   };

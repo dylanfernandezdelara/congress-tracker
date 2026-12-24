@@ -43,7 +43,7 @@ export interface DigestBillInput {
   policyArea: string | null;
   votes: DigestVote[];
   crs: { version: string | null; text: string } | null;
-  textVersion: { type: string; date: string } | null;
+  textVersion: { type: string; date: string | null } | null;
   /** Full text for single-pass bills; null when not published yet or when the bill is split into parts. */
   text: string | null;
 }

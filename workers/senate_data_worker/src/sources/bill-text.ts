@@ -165,7 +165,22 @@ function xmlFormatUrl(version: TextVersionItem): string | null {
   return null;
 }
 
-/** Published versions that have an XML document, oldest first. */
+/**
+ * The prints a bill's summary can be written from, best first; a later one is for when the first is too large to read.
+ * An enrolled bill is the final text both chambers passed, and Congress.gov lists it without a date, so it is picked
+ * by type. Then the newest dated print; the public-law print only repeats the enrolled bill, so it is the last choice.
+ */
+export function printsToSummarize(versions: TextVersionItem[]): Array<{ type: string; date: string | null; xmlUrl: string }> {
+  const enrolled = versions.find((v) => /^Enrolled/i.test(v.type ?? "") && xmlFormatUrl(v));
+  const dated = usableTextVersions(versions);
+  const newest = dated.filter((v) => !/^(Public Law|Enrolled)/i.test(v.type)).at(-1) ?? dated.at(-1);
+  return [
+    ...(enrolled ? [{ type: enrolled.type!, date: isoDate(enrolled.date), xmlUrl: xmlFormatUrl(enrolled)! }] : []),
+    ...(newest ? [newest] : []),
+  ];
+}
+
+/** Published versions that have a date and an XML document, oldest first. */
 export function usableTextVersions(versions: TextVersionItem[]): BillTextVersion[] {
   const out: BillTextVersion[] = [];
   for (const version of versions) {

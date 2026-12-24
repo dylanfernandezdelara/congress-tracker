@@ -10,6 +10,7 @@ import {
   parseBillSections,
   selectLatestSummary,
   selectSummaryBasisVersion,
+  printsToSummarize,
   usableTextVersions,
 } from "./bill-text";
 
@@ -368,5 +369,34 @@ describe("selectLatestSummary", () => {
 
   it("returns null with no summaries", () => {
     expect(selectLatestSummary([])).toBeNull();
+  });
+});
+
+describe("printsToSummarize", () => {
+  const print = (type: string, date: string | undefined, code: string) => ({
+    type,
+    date,
+    formats: [{ type: "Formatted XML", url: `https://example.test/${code}.xml` }],
+  });
+  const engrossed = print("Engrossed in Senate", "2026-09-28T04:00:00Z", "es");
+  const amendment = print("Engrossed Amendment House", "2026-12-15T05:00:00Z", "eah");
+  const enrolled = print("Enrolled Bill", undefined, "enr");
+  const law = print("Public Law", "2026-12-23T05:00:00Z", "pl");
+
+  const types = (...versions: Parameters<typeof printsToSummarize>[0]) => printsToSummarize(versions).map((v) => v.type);
+
+  it("takes the undated enrolled bill first, then the newest dated print (S. 4668, 119th)", () => {
+    expect(printsToSummarize([enrolled, amendment, engrossed])).toEqual([
+      { type: "Enrolled Bill", date: null, xmlUrl: "https://example.test/enr.xml" },
+      { type: "Engrossed Amendment House", date: "2026-12-15", xmlUrl: "https://example.test/eah.xml" },
+    ]);
+    expect(types(law, enrolled, engrossed)).toEqual(["Enrolled Bill", "Engrossed in Senate"]);
+  });
+
+  it("without one, takes the newest dated print, and a public-law print only when it is all there is", () => {
+    expect(types(law, engrossed)).toEqual(["Engrossed in Senate"]);
+    expect(types(law)).toEqual(["Public Law"]);
+    expect(types({ ...enrolled, formats: [] }, engrossed)).toEqual(["Engrossed in Senate"]);
+    expect(types()).toEqual([]);
   });
 });
